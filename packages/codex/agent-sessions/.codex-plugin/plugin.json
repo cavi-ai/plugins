@@ -5,8 +5,8 @@
   "author": {
     "name": "CAVI AI"
   },
-  "homepage": "https://git.cavi-ai.xyz/cavi-ai/agent-sessions",
-  "repository": "https://git.cavi-ai.xyz/cavi-ai/agent-sessions",
+  "homepage": "https://github.com/cavi-ai/agent-sessions",
+  "repository": "https://github.com/cavi-ai/agent-sessions",
   "license": "MIT",
   "keywords": [
     "agent-sessions",
@@ -23,7 +23,7 @@
     "capabilities": [
       "Write"
     ],
-    "websiteURL": "https://git.cavi-ai.xyz/cavi-ai/agent-sessions",
+    "websiteURL": "https://github.com/cavi-ai/agent-sessions",
     "defaultPrompt": [
       "Find active sessions in this repository.",
       "Prepare a scoped worker for this task."
