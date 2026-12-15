@@ -56,7 +56,7 @@ test("points every host of a released plugin at its tag and commit", async () =>
   assert.deepEqual(claude.source, { source: "github", repo: "cavi-ai/mlx-agent", ref: tag, sha: commit });
   for (const host of ["agy", "opencode", "openclaw", "hermes"]) {
     const entry = (await readJson(root, `providers/${host}/catalog.json`)).plugins.find((item) => item.name === "mlx-agent");
-    assert.match(entry.install.command, /^git clone --branch v9\.9\.9 --depth 1 https:\/\/github\.com\/cavi-ai\/mlx-agent\.git && /);
+    assert.match(entry.install.command, /^git clone --branch v9\.9\.9 --depth 1 https:\/\/git\.cavi-ai\.xyz\/cavi-ai\/mlx-agent\.git && /);
   }
   const packageRoot = path.join(root, "packages/codex/mlx-agent");
   assert.deepEqual((await readdir(packageRoot)).sort(), [".codex-plugin", "provenance.json", "requirements-lab-inference.txt", "requirements-lab.txt", "scripts", "skills", "src"]);
