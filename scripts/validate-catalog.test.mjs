@@ -104,9 +104,9 @@ const entry = (name, host) => ({
 
 test("pins discovery installs and the Claude source to the released tag and commit", () => {
   const release = { tag: "v1.2.3", commit: "b".repeat(40) };
-  assert.equal(discoveryInstallCommand("agy", "mlx-agent", release), "git clone --branch v1.2.3 --depth 1 https://github.com/cavi-ai/mlx-agent.git && agy plugin install ./mlx-agent/providers/agy");
-  assert.equal(discoveryInstallCommand("opencode", "obsidian-agent", release), "git clone --branch v1.2.3 --depth 1 https://github.com/cavi-ai/obsidian-agent.git && node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run");
-  assert.equal(discoveryInstallCommand("hermes", "mlx-agent", undefined), "git clone https://github.com/cavi-ai/mlx-agent.git && python3 mlx-agent/scripts/mlx-agent install hermes --scope user --dry-run --json");
+  assert.equal(discoveryInstallCommand("agy", "mlx-agent", release), "git clone --branch v1.2.3 --depth 1 https://git.cavi-ai.xyz/cavi-ai/mlx-agent.git && agy plugin install ./mlx-agent/providers/agy");
+  assert.equal(discoveryInstallCommand("opencode", "obsidian-agent", release), "git clone --branch v1.2.3 --depth 1 https://git.cavi-ai.xyz/cavi-ai/obsidian-agent.git && node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run");
+  assert.equal(discoveryInstallCommand("hermes", "mlx-agent", undefined), "git clone https://git.cavi-ai.xyz/cavi-ai/mlx-agent.git && python3 mlx-agent/scripts/mlx-agent install hermes --scope user --dry-run --json");
   assert.deepEqual(claudeSource("mlx-agent", release), { source: "github", repo: "cavi-ai/mlx-agent", ref: "v1.2.3", sha: "b".repeat(40) });
   assert.deepEqual(claudeSource("loop-killer", undefined), { source: "github", repo: "cavi-ai/loop-killer" });
 });
@@ -177,7 +177,7 @@ test("accepts a claude-only plugin projected only to claude", async () => {
     claude: [entry("mlx-agent", "claude"), entry("obsidian-agent", "claude"), loopKiller],
     codex: [entry("mlx-agent", "codex"), entry("obsidian-agent", "codex")],
     ...projections,
-    opencode: [...projections.opencode, { ...loopKiller, install: { command: "git clone https://github.com/cavi-ai/loop-killer.git" } }]
+    opencode: [...projections.opencode, { ...loopKiller, install: { command: "git clone https://git.cavi-ai.xyz/cavi-ai/loop-killer.git" } }]
   });
   const errors = await validateCatalog(projectedWide);
   assert(errors.some((error) => error.includes("opencode projects unsupported plugin host: loop-killer")));
@@ -192,7 +192,7 @@ test("requires openclaw and hermes discovery records only for plugins that decla
     codex: [entry("mlx-agent", "codex"), entry("obsidian-agent", "codex")],
     agy: [entry("mlx-agent", "agy")],
     opencode: [entry("mlx-agent", "opencode"), entry("obsidian-agent", "opencode")],
-    openclaw: [entry("mlx-agent", "openclaw"), { name: "obsidian-agent", repository: "cavi-ai/obsidian-agent", package: "providers/agentskills", install: { command: "git clone https://github.com/cavi-ai/obsidian-agent.git && node obsidian-agent/scripts/install.mjs --host openclaw --scope user --dry-run" } }],
+    openclaw: [entry("mlx-agent", "openclaw"), { name: "obsidian-agent", repository: "cavi-ai/obsidian-agent", package: "providers/agentskills", install: { command: "git clone https://git.cavi-ai.xyz/cavi-ai/obsidian-agent.git && node obsidian-agent/scripts/install.mjs --host openclaw --scope user --dry-run" } }],
     hermes: [{ ...entry("mlx-agent", "hermes"), install: { command: entry("mlx-agent", "openclaw").install.command } }]
   });
   const errors = await validateCatalog(root);
@@ -210,7 +210,7 @@ test("rejects a discovery projection for a host the plugin does not declare", as
     catalog: canonical,
     claude: [entry("mlx-agent", "claude"), entry("obsidian-agent", "claude")],
     codex: [entry("mlx-agent", "codex"), entry("obsidian-agent", "codex")],
-    agy: [entry("mlx-agent", "agy"), { name: "obsidian-agent", repository: "cavi-ai/obsidian-agent", package: ".", install: { command: "git clone https://github.com/cavi-ai/obsidian-agent.git && agy plugin install ./obsidian-agent" } }],
+    agy: [entry("mlx-agent", "agy"), { name: "obsidian-agent", repository: "cavi-ai/obsidian-agent", package: ".", install: { command: "git clone https://git.cavi-ai.xyz/cavi-ai/obsidian-agent.git && agy plugin install ./obsidian-agent" } }],
     opencode: [entry("mlx-agent", "opencode"), entry("obsidian-agent", "opencode")]
   });
   const errors = await validateCatalog(root);

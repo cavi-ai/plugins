@@ -50,7 +50,7 @@
       "name": "secure-agent",
       "source": {
         "source": "git-subdir",
-        "url": "https://github.com/cavi-ai/secure-agent.git",
+        "url": "https://git.cavi-ai.xyz/cavi-ai/secure-agent.git",
         "path": "plugin",
         "sha": "ddb1e0e4f2d5098ab62c1cf56c0ec7bd107739d1"
       },
