@@ -13,8 +13,8 @@
       "source": {
         "source": "github",
         "repo": "cavi-ai/mlx-agent",
-        "ref": "v0.15.0",
-        "sha": "c1c419b60014933e3c3cd94be746be6de4c5577b"
+        "ref": "v0.17.0",
+        "sha": "26e35745620679c60ae70b017213717f63e03252"
       },
       "description": "Discover, verify, and wire local MLX-optimized models on Apple Silicon."
     },
@@ -23,8 +23,8 @@
       "source": {
         "source": "github",
         "repo": "cavi-ai/obsidian-agent",
-        "ref": "v0.1.0",
-        "sha": "b0b0cf03658b4f74c632db54834cb9add337c40a"
+        "ref": "v0.3.0",
+        "sha": "de463fc6c3a080647b489c7ea57171924aa331f4"
       },
       "description": "Portable Obsidian vault workflows powered by the official Obsidian CLI."
     },

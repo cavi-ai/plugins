@@ -17,13 +17,22 @@ from .inference_runner import InferenceError
 from .identity_pass import recheck_bound_identity
 from .jit_serve import GatewayError, ModelWorker, model_fingerprint
 from .memory_policy import (PolicyRejected, TASK_CONTEXT, execution_wait_seconds, reject_task_context,
-                            validate as validate_memory_policy)
+                            releases_after_request, validate as validate_memory_policy)
 from .resident_runner import ResidentRunner
 from .residency import MemoryAdmissionError
 from .task_contracts import TaskError, validate_request
 from .task_identity import capture_identity, check_identity
 from .task_runtime import _artifact_reference, _error, _finish, task_result, task_status
 from .task_store import TaskStore
+
+_TASK_IDENTITY_KEYS = ("model_path", "model_fingerprint", "executable", "executable_identity", "backend_manifest_hash")
+WORKER_MARGIN_BYTES = 512_000_000
+
+
+def same_task_identity(left, right):
+    """True when both records name the same checked model, executable and backend."""
+    return isinstance(left, dict) and isinstance(right, dict) and all(
+        left.get(key) == right.get(key) for key in _TASK_IDENTITY_KEYS)
 
 def runtime_fingerprint(backend):
     source = Path(__file__).parent
@@ -68,7 +77,7 @@ def _trellis_component_budget(model_path, kind, plan, telemetry, *, warm):
 TASKS = {'speech_to_text': ['transcribe'], 'text_to_speech': ['speak'], 'embedding': ['embedding'],
          'classification': ['classification'], 'music_generation': ['music_generation'],
          'image_generation': ['image_generation'], 'video_generation': ['video_generation'],
-         'mesh_generation': ['mesh_generation']}
+         'mesh_generation': ['mesh_generation'], 'image_segmentation': ['image_segmentation']}
 
 
 def resolve_model(path, manifests=None, registries=None, root=None, capture=True):
@@ -159,6 +168,15 @@ class TaskModelWorker(ModelWorker):
             recheck_bound_identity(self.config)
         except ServeError as error:
             raise TaskError(error.code, str(error), error.remediation) from error
+
+    def _task_cancelled(self, identifier):
+        return self.closed or self.store.cancel_requested(identifier)
+
+    def _confirm_identity(self, record=None):
+        """One identity pass for this boundary. A matching task record is not walked again."""
+        self._recheck_identity()
+        if record is not None and not same_task_identity(record.get("identity"), self.config.get("task_identity")):
+            check_identity(record["identity"])
 
     def _allocator_cache_status(self):
         desired = allocator_cache.from_memory(self.memory_policy)
@@ -313,7 +331,7 @@ class TaskModelWorker(ModelWorker):
         staged = None
         record = None
         try:
-            self._recheck_identity()
+            self._confirm_identity()
             from .task_inputs import needs_named
             if needs_named(request):
                 staged = self.store.stage_inputs(request)
@@ -354,7 +372,7 @@ class TaskModelWorker(ModelWorker):
                 self.release()
             raise error
 
-    def _admit_task_memory(self, request, plan, budget_gb, lease, check_cancelled):
+    def _admit_task_memory(self, request, plan, budget_gb, lease, check_cancelled, diagnostics=None):
         """Retry complete admission once after an opted-in idle cache reclaim."""
         for attempt in range(2):
             try:
@@ -366,7 +384,8 @@ class TaskModelWorker(ModelWorker):
                     self._check_memory(weight_bytes=None if component_budget is None else component_budget[0])
                 try:
                     return self.memory_registry.reserve_execution(self.memory_token,
-                        None if budget_gb is None else math.ceil(budget_gb * 1e9), self.memory_probe)
+                        None if budget_gb is None else math.ceil(budget_gb * 1e9), self.memory_probe, diagnostics,
+                        overhead_bytes=WORKER_MARGIN_BYTES if budget_gb is None else 0)
                 except MemoryAdmissionError as error:
                     self._record_memory_failure('task_admission', error.code, error.details)
                     raise GatewayError(503, error.code, str(error)) from error
@@ -393,7 +412,7 @@ class TaskModelWorker(ModelWorker):
                     if not settled:
                         raise GatewayError(503, 'memory_registry_busy', 'Memory reservation remains pending after cache reclaim.')
                     check_cancelled()
-                    self._recheck_identity()
+                    self._confirm_identity()
                 finally:
                     with self.condition:
                         self.cache_control_active = False
@@ -411,14 +430,13 @@ class TaskModelWorker(ModelWorker):
             lease = ComputeLease("task:" + identifier, self.config.get('compute_state_dir'),
                 shared=budget_gb is not None and self.memory_registry.shared_execution_enabled())
             lease.enter_wait(execution_wait_seconds(self.memory_policy),
-                cancelled=lambda: self.closed or self.store.get(identifier)['cancel_requested'])
+                cancelled=lambda: self._task_cancelled(identifier))
             leased = True
             record = self.store.get(identifier)
             if record['cancel_requested'] or self.closed:
                 cancelled_before_dispatch = True
                 raise InterruptedError('Inference cancelled.')
-            self._recheck_identity()
-            check_identity(record['identity'])
+            self._confirm_identity(record)
             request = self.store.read_request(identifier)
             kind = task_kinds.get(request['kind'])
             directory = self.store.artifact_path(identifier, 'result.json').parent
@@ -431,12 +449,14 @@ class TaskModelWorker(ModelWorker):
                 raise TaskError('identity_changed', 'The model task backend changed.')
             def check_cancelled():
                 nonlocal cancelled_before_dispatch
-                if self.closed or self.store.get(identifier)['cancel_requested']:
+                if self._task_cancelled(identifier):
                     cancelled_before_dispatch = True
                     raise InterruptedError('Inference cancelled.')
-            capacity = self._admit_task_memory(request, plan, budget_gb, lease, check_cancelled)
+            memory_admission = {}
+            capacity = self._admit_task_memory(request, plan, budget_gb, lease, check_cancelled, memory_admission)
             check_cancelled()
-            worker_limit = None if capacity is None else max(1, capacity - 512_000_000)
+            worker_limit = (None if capacity is None else capacity if budget_gb is None
+                            else max(1, capacity - WORKER_MARGIN_BYTES))
             with self.condition:
                 if self.closed:
                     raise InterruptedError('Endpoint stopping.')
@@ -446,7 +466,7 @@ class TaskModelWorker(ModelWorker):
                 with self.condition:
                     self.worker_launch_pending = True
                     self._persist()
-                self.resident._start(cancelled=lambda: self.closed or self.store.get(identifier)['cancel_requested'])
+                self.resident._start(cancelled=lambda: self._task_cancelled(identifier))
             with self.condition:
                 if self.closed:
                     raise InterruptedError('Endpoint stopping.')
@@ -463,12 +483,15 @@ class TaskModelWorker(ModelWorker):
             self.store.transition(identifier, ('starting',), {'state': 'running', 'execution': {'pid': self.process.pid, 'identity': worker_identity}})
             dispatched = True
             from functools import partial
+            policy = self.memory_policy
             runner = partial(self.resident.run,
-                cancelled=lambda: self.closed or self.store.get(identifier)['cancel_requested'],
-                cache_policy=allocator_cache.from_memory(self.memory_policy), memory_limit_bytes=worker_limit)
+                cancelled=lambda: self._task_cancelled(identifier),
+                cache_policy=allocator_cache.from_memory(policy), memory_limit_bytes=worker_limit)
+            if kind.name == 'video_generation' and releases_after_request(policy):
+                plan['argv'].append('--no-retain-weights')
             result = kind.run(plan, runner=runner)
-            self._recheck_identity()
-            check_identity(record['identity'])
+            result['memory_admission'] = memory_admission
+            self._confirm_identity(record)
             self.store.read_request(identifier)
             if record['schema'] == 'task-run/3':
                 result['input_artifacts'] = record['input_artifacts']
@@ -478,7 +501,7 @@ class TaskModelWorker(ModelWorker):
                 output = self.store.artifact_path(identifier, kind.output)
                 kind.check_output(output, plan)
                 result['output_artifact'] = _artifact_reference(output)
-            if self.store.get(identifier)['cancel_requested']:
+            if self._task_cancelled(identifier):
                 raise InterruptedError('Inference cancelled.')
             reference = self.store.write_result(identifier, result)
             desired = allocator_cache.from_memory(self.memory_policy)
@@ -523,7 +546,7 @@ class TaskModelWorker(ModelWorker):
                 error = TaskError('task_stop_unconfirmed', 'The owned model worker has not stopped safely.', 'Inspect the worker and retry the owned endpoint stop; its identity is retained.')
             if not unresolved and self.memory_guard_error is not None:
                 error = GatewayError(503, *self.memory_guard_error)
-            cancelled = self.store.get(identifier)['cancel_requested']
+            cancelled = self.store.cancel_requested(identifier)
             if isinstance(error, InterruptedError) and not cancelled:
                 error = TaskError('endpoint_stopped', 'The model endpoint stopped during inference.',
                     'Inspect its status, then restart the endpoint before starting a new job.')
