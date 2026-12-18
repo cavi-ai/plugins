@@ -244,6 +244,9 @@ def plan_start(repo, runtime, recipes, port=None, max_tokens=MAX_TOKENS_DEFAULT,
             raise ServeError("invalid_arguments", str(error), "Use a valid SHA-256 verification digest.") from error
         if not jit and runtime != "tasks":
             raise ServeError("jit_required", "Authenticated serving requires a supervised endpoint.", "Use --jit.")
+    if splash_tuning.get("splash_project_cache") is not None and (not jit or api_key_sha256 is None):
+        raise ServeError("invalid_arguments", "A Splash project cache requires a keyed JIT endpoint.",
+                         "Use --jit and an API key file or digest.")
     if runtime == "tasks":
         if adapter_path is not None or training_receipt is not None or m5_prefill or prompt_lookup or vision_cache or strata_decoding is not None or strata_speculation or strata_expert_memory_gb is not None or strata_context_tokens is not None or thinking != "default" or system_prompt is not None or default_temperature is not None or default_top_p is not None:
             raise ServeError("invalid_arguments", "Task endpoints accept local models and their memory policy.", "Remove chat, adapter and Strata options.")
@@ -350,6 +353,11 @@ def plan_start(repo, runtime, recipes, port=None, max_tokens=MAX_TOKENS_DEFAULT,
     if adapter_path is not None:
         adapter_path, adapter_identity = _adapter_evidence(adapter_path)
     model_value = repo.strip() if has_repo else local_path
+    if runtime == "mlx-vlm" and has_repo and not jit:
+        from .convert import cached_snapshot
+        snapshot = cached_snapshot(model_value, hf_cache)
+        if snapshot is not None:
+            model_value = str(snapshot.absolute())
     values = {
         "executable": runtime_executable or recipe["executable"],
         "repo": model_value,
@@ -480,6 +488,15 @@ def plan_start(repo, runtime, recipes, port=None, max_tokens=MAX_TOKENS_DEFAULT,
         if "--host" not in worker:
             worker.extend(["--host", "127.0.0.1"])
         root = receipts_root(receipts_dir).absolute()
+        if splash_tuning.get("splash_project_cache") is not None:
+            from .splash_runtime import project_cache_directory
+            binding_keys = ("splash_runtime_fingerprint", "splash_model_fingerprint", "splash_draft_fingerprint",
+                            "splash_chat_template_sha256", "weight_format", "splash_cached_states", "splash_kv_format",
+                            "splash_max_context_tokens")
+            cache_dir = project_cache_directory(root, splash_tuning["splash_project_cache"], api_key_sha256,
+                                                {**{key: plan.get(key) for key in binding_keys}, "port": selected_port})
+            worker.extend(["--cache-dir", cache_dir])
+            plan["splash_project_cache_dir"] = cache_dir
         plan.update(jit=True, local_path=str(local), fingerprint=model_fingerprint(local),
                     worker_argv=worker, control_config=str(root / "{}.jit-config.json".format(selected_port)))
         plan["argv"] = [sys.executable, str(Path(__file__).with_name("jit_serve.py").resolve()),
@@ -698,6 +715,12 @@ def start_serve(plan, receipts_dir=None, confirm=False, preview_hash=None,
                     "Run serve stop --port {0} first.".format(plan["port"]),
                 )
 
+        if plan.get("splash_project_cache_dir"):
+            from .splash_runtime import prepare_project_cache
+            try:
+                prepare_project_cache(plan["splash_project_cache_dir"])
+            except (OSError, ValueError) as error:
+                raise ServeError("unsafe_splash_cache", str(error), "Use a private cache directory and review a fresh plan.") from error
         root.mkdir(parents=True, exist_ok=True)
         if spawn is _default_spawn:
             from .service_registry import register_receipts
@@ -799,6 +822,50 @@ def _read_receipt(path):
             or not (value.get("repo") or value.get("path"))):
         return None
     return value
+
+
+def routing_receipts(receipts_dir, deadline):
+    """Read enough verified receipt data to route requests without polling model status."""
+    from .process_table import identities
+
+    root = receipts_root(receipts_dir)
+    receipts = []
+    try:
+        with os.scandir(root) as directory:
+            for index, entry in enumerate(directory):
+                if index >= MAX_RECEIPTS * 8:
+                    raise ValueError("Service receipt directory exceeds the routing scan limit.")
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Service routing discovery timed out.")
+                if not re.fullmatch(r"[0-9]{1,5}\.json", entry.name):
+                    continue
+                receipt = _read_receipt(root / entry.name)
+                if (receipt is not None and receipt["pid"] > 0
+                        and entry.name == f'{receipt["port"]}.json'
+                        and (receipt.get("jit") or receipt.get("runtime") == "tasks")):
+                    receipts.append(receipt)
+                    if len(receipts) > MAX_RECEIPTS:
+                        raise ValueError("Service routing receipt limit reached.")
+    except FileNotFoundError:
+        return []
+
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Service routing discovery timed out.")
+    observed = identities((receipt["pid"] for receipt in receipts if _pid_alive(receipt["pid"])),
+                          timeout=min(5, remaining), env=dict(os.environ, LC_ALL="C"))
+    routes = []
+    for receipt in receipts:
+        identity = observed.get(receipt["pid"], "").split(None, 5)
+        if len(identity) != 6:
+            continue
+        birth = " ".join(identity[:5])
+        expected = receipt.get("process_started_at")
+        if (expected is not None and (not isinstance(expected, str) or birth != " ".join(expected.split()))
+                or not _argv_matches(receipt, identity[5])):
+            continue
+        routes.append(dict(receipt, alive=True, argv_match=True))
+    return routes
 
 
 def status_serve(receipts_dir=None, pid_alive=_pid_alive, pid_command=_pid_command, deadline=None, errors=None):
@@ -910,7 +977,7 @@ def _argv_matches(receipt, command, require_port=True):
         if "--config" not in argv or str(argv[argv.index("--config") + 1]) not in command:
             return False
     if require_port:
-        return "--port {0}".format(receipt.get("port")) in command
+        return "--port {0} ".format(receipt.get("port")) in command + " "
     return True
 
 

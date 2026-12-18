@@ -1,9 +1,9 @@
 {
   "mlx-agent": {
     "repository": "cavi-ai/mlx-agent",
-    "source_commit": "c1c419b60014933e3c3cd94be746be6de4c5577b",
+    "source_commit": "26e35745620679c60ae70b017213717f63e03252",
     "source_path": "providers/codex",
-    "tree": "ab9ad3738a411d470a1621dafcb9ad5683e7b60e421bd7ce986dd28644be281b",
+    "tree": "864d5628d2cc8d58dc369951eac14ef343af8d4d0d1cbf6c313e7beb3985f608",
     "skills": [
       "mlx-adopt",
       "mlx-bench",
@@ -17,9 +17,9 @@
   },
   "obsidian-agent": {
     "repository": "cavi-ai/obsidian-agent",
-    "source_commit": "b0b0cf03658b4f74c632db54834cb9add337c40a",
+    "source_commit": "de463fc6c3a080647b489c7ea57171924aa331f4",
     "source_path": ".",
-    "tree": "b1cc6f52489f22b76d6b1700060302e11ce335ee841fa8af8ce38dcbf96c9c7a",
+    "tree": "457649395cb21292b7a69639df44fcf87c0a4307d2fa4534609cb3308097b817",
     "skills": [
       "build-retrospective",
       "cloud-reply",
@@ -28,13 +28,8 @@
       "daily-rollup",
       "dedup-merge",
       "frontmatter-normalizer",
-      "manifest-content",
+      "manifest",
       "manifest-core",
-      "manifest-feature",
-      "manifest-infra",
-      "manifest-pm",
-      "manifest-research",
-      "manifest-risk",
       "manifest-vault",
       "meeting-cleanup",
       "moc-builder",
