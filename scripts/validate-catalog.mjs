@@ -40,13 +40,12 @@ const DISCOVERY_INSTALLS = {
   }
 };
 export const DISCOVERY_HOSTS = Object.keys(DISCOVERY_INSTALLS);
-const SOURCE_ORIGIN = "https://git.cavi-ai.xyz/";
 
 export function discoveryInstallCommand(host, name, release) {
   const install = DISCOVERY_INSTALLS[host]?.[name];
   if (!install) return undefined;
   const clone = release ? `git clone --branch ${release.tag} --depth 1` : "git clone";
-  return `${clone} ${SOURCE_ORIGIN}cavi-ai/${name}.git && ${install}`;
+  return `${clone} https://github.com/cavi-ai/${name}.git && ${install}`;
 }
 
 export function claudeSource(name, release, canonical) {
