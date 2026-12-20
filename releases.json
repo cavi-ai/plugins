@@ -4,8 +4,8 @@
     "commit": "26e35745620679c60ae70b017213717f63e03252"
   },
   "obsidian-agent": {
-    "tag": "v0.3.0",
-    "commit": "de463fc6c3a080647b489c7ea57171924aa331f4"
+    "tag": "v0.4.0",
+    "commit": "e1e0d4aa5622a4714056535ef797c8b1fcae058e"
   },
   "agent-sessions": {
     "tag": "v0.3.0",
