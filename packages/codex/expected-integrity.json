@@ -17,9 +17,9 @@
   },
   "obsidian-agent": {
     "repository": "cavi-ai/obsidian-agent",
-    "source_commit": "de463fc6c3a080647b489c7ea57171924aa331f4",
+    "source_commit": "e1e0d4aa5622a4714056535ef797c8b1fcae058e",
     "source_path": ".",
-    "tree": "457649395cb21292b7a69639df44fcf87c0a4307d2fa4534609cb3308097b817",
+    "tree": "b2195338959b052c3a69b3ffd28dd77320873f8f1de4d77cd6d918706efced4f",
     "skills": [
       "build-retrospective",
       "cloud-reply",
@@ -44,6 +44,7 @@
       "task-harvester",
       "tracker-driver",
       "vault-grounding",
+      "vault-recall",
       "vault-routines",
       "vault-synthesis",
       "wikilink-weaver"
