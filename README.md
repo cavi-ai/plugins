@@ -11,12 +11,13 @@
 | [`agent-sessions`](https://github.com/cavi-ai/agent-sessions) — coordinate focused workers and queued handoffs | ✓ | ✓ | — | — | — | — | — |
 | [`secure-agent`](https://github.com/cavi-ai/secure-agent) — connect Claude activity and guard hooks | ✓ | — | — | — | — | — | — |
 | [`loop-killer`](https://github.com/cavi-ai/loop-killer) — end stop-hook re-prompt loops by clearing the active goal | ✓ | — | — | — | — | — | — |
+| [`repo-audit`](https://github.com/cavi-ai/repo-audit) — graph-first project audit, score, and roadmap | ✓ | ✓ | — | — | — | — | ✓ |
 
 The machine-readable source of truth is [`catalog.json`](catalog.json). Claude and Codex consume native marketplace projections. Agy, OpenCode, OpenClaw, and Hermes use the discovery records under `providers/`, which link to each source repository's tested installer; those files do not claim a native marketplace protocol. Portable AgentSkills packages remain available from each plugin repository.
 
 ## Releases
 
-[`releases.json`](releases.json) pins each released plugin to one tag and commit, and every host installs that release: root-source Claude entries carry the tag as `ref` and commit as `sha`; the Secure Agent subdirectory uses its pinned commit. Discovery commands clone the tag, and Codex packages are copied from their source. `loop-killer` has no release yet, so its Claude source follows the default branch. Agent Sessions and Secure Agent use the exact source revisions in `catalog.json` until a release is pinned.
+[`releases.json`](releases.json) pins each released plugin to one tag and commit, and every host installs that release: root-source Claude entries carry the tag as `ref` and commit as `sha`; the Secure Agent subdirectory uses its pinned commit. Discovery commands clone the tag, and Codex packages are copied from their source. `loop-killer` has no release yet, so its Claude source follows the default branch. Agent Sessions, Secure Agent, and repo-audit use the exact source revisions in `catalog.json` until a release is pinned.
 
 A plugin's release workflow sends a `cavi-oss-release` dispatch. [Sync plugin release](.github/workflows/sync-plugin-release.yml) checks out the tag, confirms it resolves to the released commit, points every host at it with `scripts/sync-release.mjs`, runs the catalog gate, opens a pull request and merges it. A sync branch left open is merged on the next run for that release. The same workflow runs by hand from the Actions tab with a plugin name and tag. Locally:
 
@@ -24,6 +25,8 @@ A plugin's release workflow sends a `cavi-oss-release` dispatch. [Sync plugin re
 node scripts/sync-release.mjs --name mlx-agent --source <checkout at the tag> --tag <release tag> --commit <full commit>
 node --test && node scripts/validate-catalog.mjs
 ```
+
+For an unreleased, revision-pinned plugin, use `--revision-only` in place of `--tag` with a source checkout at the pinned commit.
 
 ## Claude Code
 
@@ -36,6 +39,7 @@ Add the marketplace, then install a plugin:
 /plugin install loop-killer@cavi-ai
 /plugin install agent-sessions@cavi-ai
 /plugin install secure-agent@cavi-ai
+/plugin install repo-audit@cavi-ai
 ```
 
 ## Codex
@@ -47,6 +51,7 @@ codex plugin marketplace add cavi-ai/plugins
 codex plugin add mlx-agent@cavi-ai
 codex plugin add obsidian-agent@cavi-ai
 codex plugin add agent-sessions@cavi-ai
+codex plugin add repo-audit@cavi-ai
 ```
 
 Agent Sessions requires its [CLI installed separately](https://github.com/cavi-ai/agent-sessions#get-started); configuring host hooks is a separate, user-directed action. See [Secure Agent setup](https://github.com/cavi-ai/secure-agent#get-started) for its app and guard configuration.
@@ -92,7 +97,7 @@ Review the destination paths and use the exact preview hash when confirming. `ob
 
 ## AgentSkills
 
-Both plugins publish portable skills under their AgentSkills adapter. Follow the selected repository's project- or user-scope installation instructions; the catalog does not copy or fork skill content.
+Plugins that declare AgentSkills publish portable skills in their source repositories. Follow the selected repository's project- or user-scope installation instructions; the catalog does not copy or fork skill content.
 
 ## Validate the catalog
 

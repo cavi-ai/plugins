@@ -55,6 +55,15 @@
         "sha": "ddb1e0e4f2d5098ab62c1cf56c0ec7bd107739d1"
       },
       "description": "Connect Claude Code activity and configured guard hooks to Secure Agent."
+    },
+    {
+      "name": "repo-audit",
+      "source": {
+        "source": "github",
+        "repo": "cavi-ai/repo-audit",
+        "sha": "d1cd0e33ed33c0dd4fdd1d73c504fe256525fc4f"
+      },
+      "description": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10."
     }
   ]
 }

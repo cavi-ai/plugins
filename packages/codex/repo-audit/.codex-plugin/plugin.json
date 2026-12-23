@@ -1,0 +1,33 @@
+{
+  "name": "repo-audit",
+  "version": "0.5.0",
+  "description": "Graph-first project audit: core journeys, correctness, design, product security, performance, tests, and agent readiness scored 1-10 with evidence; P0-P4 issues, architecture deepening candidates, functional gaps and recommended features, each with an agent-ready task contract; and a PR-by-PR roadmap to 10/10.",
+  "author": {
+    "name": "Sasan Sotoodehfar",
+    "url": "https://cavi-ai.xyz"
+  },
+  "homepage": "https://github.com/cavi-ai/repo-audit",
+  "repository": "https://github.com/cavi-ai/repo-audit",
+  "license": "MIT",
+  "keywords": [
+    "audit",
+    "code-review",
+    "architecture",
+    "scoring",
+    "mcp",
+    "roadmap"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Repo Audit",
+    "shortDescription": "Score a project 1-10 with evidence and a roadmap to 10.",
+    "longDescription": "Audit a repository graph-first: core journeys, P0-P4 issues, architecture deepening candidates, functional gaps and recommended features, each with a task contract an agent can implement from, and a PR-by-PR roadmap to 10/10.",
+    "developerName": "Sasan Sotoodehfar",
+    "websiteURL": "https://github.com/cavi-ai/repo-audit",
+    "category": "Developer Tools",
+    "capabilities": [
+      "skills"
+    ],
+    "defaultPrompt": "Use repo-audit to audit this repository and write the report and roadmap."
+  }
+}

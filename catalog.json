@@ -61,6 +61,19 @@
       "revision": "ddb1e0e4f2d5098ab62c1cf56c0ec7bd107739d1",
       "hosts": ["claude"],
       "packages": { "claude": { "path": "plugin" } }
+    },
+    {
+      "name": "repo-audit",
+      "repository": "cavi-ai/repo-audit",
+      "license": "MIT",
+      "summary": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10.",
+      "revision": "d1cd0e33ed33c0dd4fdd1d73c504fe256525fc4f",
+      "hosts": ["claude", "codex", "agentskills"],
+      "packages": {
+        "claude": { "path": "." },
+        "codex": { "path": "packages/codex/repo-audit" },
+        "agentskills": { "path": "skills/repo-audit" }
+      }
     }
   ]
 }
