@@ -8,7 +8,7 @@ export const HOSTS = ["claude", "codex", "agy", "opencode", "openclaw", "hermes"
 // Marketplace identity: what users type after @ in `plugin install <name>@<marketplace>`.
 export const MARKETPLACE = "cavi-ai";
 // Every plugin the catalog may list. REQUIRED is the subset that must be present and ships a pinned Codex package.
-export const CANONICAL = ["mlx-agent", "obsidian-agent", "loop-killer", "agent-sessions", "secure-agent"];
+export const CANONICAL = ["mlx-agent", "obsidian-agent", "loop-killer", "agent-sessions", "secure-agent", "repo-audit"];
 const REQUIRED = ["mlx-agent", "obsidian-agent"];
 // releases.json pins a released plugin to one tag and commit; every host projection of that plugin installs it.
 export const RELEASES = "releases.json";
@@ -21,7 +21,8 @@ export const CODEX_PACKAGES = {
     exclusionReason: "Codex skills use the packaged CLI entrypoint; MCP transport artifacts are not required or distributed by this catalog."
   },
   "obsidian-agent": { sourcePath: ".", included: [".codex-plugin", "skills"] },
-  "agent-sessions": { sourcePath: ".", included: [".codex-plugin", "skills"] }
+  "agent-sessions": { sourcePath: ".", included: [".codex-plugin", "skills"] },
+  "repo-audit": { sourcePath: ".", included: [".codex-plugin", "skills"] }
 };
 // The install step each discovery host runs inside a fresh clone of the plugin repository.
 const DISCOVERY_INSTALLS = {
@@ -129,8 +130,8 @@ function validateCanonicalSchema(schema, catalog, errors) {
     if (!plugin || typeof plugin !== "object" || Array.isArray(plugin)) { violation(location, "must be an object"); continue; }
     for (const key of unknownKeys(plugin, ["name", "repository", "license", "summary", "hosts", "packages", "revision"])) errors.push(`catalog plugin ${plugin?.name} unknown property: ${key}`);
     for (const key of ["name", "repository", "license", "summary", "hosts", "packages"]) if (!Object.hasOwn(plugin, key)) violation(`${location}.${key}`, "is required");
-    if (Object.hasOwn(plugin, "revision") && (! ["agent-sessions", "secure-agent"].includes(plugin.name) || !/^[0-9a-f]{40}$/.test(plugin.revision))) violation(`${location}.revision`, "must be a full lowercase SHA for a revision-pinned plugin");
-    if (["agent-sessions", "secure-agent"].includes(plugin.name) && !/^[0-9a-f]{40}$/.test(plugin.revision ?? "")) violation(`${location}.revision`, "is required for a revision-pinned plugin");
+    if (Object.hasOwn(plugin, "revision") && (! ["agent-sessions", "secure-agent", "repo-audit"].includes(plugin.name) || !/^[0-9a-f]{40}$/.test(plugin.revision))) violation(`${location}.revision`, "must be a full lowercase SHA for a revision-pinned plugin");
+    if (["agent-sessions", "secure-agent", "repo-audit"].includes(plugin.name) && !/^[0-9a-f]{40}$/.test(plugin.revision ?? "")) violation(`${location}.revision`, "is required for a revision-pinned plugin");
     if (Object.hasOwn(plugin, "name") && !CANONICAL.includes(plugin.name)) violation(`${location}.name`, "must be a canonical plugin name");
     if (Object.hasOwn(plugin, "repository") && (typeof plugin.repository !== "string" || !/^cavi-ai\/[a-z0-9-]+$/.test(plugin.repository))) violation(`${location}.repository`, "must match ^cavi-ai/[a-z0-9-]+$");
     for (const key of ["license", "summary"]) if (Object.hasOwn(plugin, key) && (typeof plugin[key] !== "string" || plugin[key].length < 1)) violation(`${location}.${key}`, "must be a non-empty string");

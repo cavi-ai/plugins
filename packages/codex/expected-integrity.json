@@ -58,5 +58,14 @@
     "skills": [
       "agent-sessions"
     ]
+  },
+  "repo-audit": {
+    "repository": "cavi-ai/repo-audit",
+    "source_commit": "d3684543482faa8dd0559ecbbe54c798b8a2a786",
+    "source_path": ".",
+    "tree": "a80b53d1c6960fe1af70b79fd2cef972049f0033f824f48e157e104e3e3c88c0",
+    "skills": [
+      "repo-audit"
+    ]
   }
 }

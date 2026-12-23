@@ -1,0 +1,87 @@
+{
+  "schema": "repo-audit/v1",
+  "repo": {"name": "example/widget-server", "path": "/work/widget-server", "head": "0123456789abcdef", "branch": "main", "owned": true, "date": "2026-01-01"},
+  "method": {"graph": "code-review-graph 2.3.7, 412 nodes, built at HEAD", "partial": false,
+    "notes": ["Synthetic example for the renderer; not a real audit."]},
+  "summary": "A small MCP server exposing widget inventory tools. The core is cleanly layered, but one tool builds a shell command from input, and the inventory count it promises is never returned.",
+  "project": {"purpose": "Lets an agent read, count, and export a team's widget inventory over MCP.",
+    "journeys": [
+      {"name": "List widgets", "entry": "src/tools/list.ts:9", "status": "partial", "evidence": "Returns every row; the documented cursor argument is read and ignored.", "issues": ["RA-005"]},
+      {"name": "Count inventory", "entry": "src/tools/inventory.ts:14", "status": "broken", "evidence": "Handler returns total; the declared output field count is never set.", "issues": ["RA-002"]},
+      {"name": "Export widgets", "entry": "src/tools/export.ts:12", "status": "works", "evidence": "Traced to the file write; the format argument reaches a shell.", "issues": ["RA-001"]}
+    ]},
+  "score": {"overall": 4.0, "cap": "Open P0 (RA-001) caps the overall score at 4.0; uncapped 6.2.",
+    "dimensions": [
+      {"key": "delivery", "name": "Delivery: does what it claims", "score": 5, "weight": 20, "basis": "inspected", "rationale": "One of three journeys is broken and one ignores a documented argument.", "issues": ["RA-002", "RA-005"], "to_ten": "Close RA-002, RA-005."},
+      {"key": "correctness", "name": "Correctness and reliability", "score": 6, "weight": 20, "basis": "inspected", "rationale": "Wrong output field on the count path; no timeouts on outbound calls.", "issues": ["RA-002", "RA-003"], "to_ten": "Close RA-002, RA-003."},
+      {"key": "architecture", "name": "Architecture and design", "score": 8, "weight": 15, "basis": "inspected", "rationale": "Clear transport, service, and store layers; one store reached from the transport layer.", "issues": ["RA-004"], "to_ten": "Close RA-004."},
+      {"key": "security", "name": "Security of the product", "score": 3, "weight": 10, "basis": "inspected", "rationale": "Command injection reachable from a tool argument.", "issues": ["RA-001"], "to_ten": "Close RA-001."},
+      {"key": "performance", "name": "Performance, memory, algorithms", "score": 7, "weight": 10, "basis": "inspected", "rationale": "List tool loads the full table per call.", "issues": ["RA-005"], "to_ten": "Close RA-005."},
+      {"key": "tests", "name": "Tests of the core journeys", "score": 5, "weight": 10, "basis": "inspected", "rationale": "The export journey has no test; the count test asserts a field the handler never sets.", "issues": ["RA-002"], "to_ten": "Close RA-002; cover the export journey."},
+      {"key": "maintainability", "name": "Maintainability and duplication", "score": 8, "weight": 10, "basis": "inspected", "rationale": "Small units; one duplicated validator.", "issues": [], "to_ten": "Merge the duplicated validator."},
+      {"key": "agent", "name": "Agent readiness", "score": 7.1, "weight": 15, "basis": "measured", "rationale": "Readiness 74; terse descriptions and no output schemas.", "issues": ["RA-007"], "to_ten": "Close RA-007."}
+    ]},
+  "strengths": [{"title": "Store interface isolates persistence", "evidence": "src/store/index.ts:1", "detail": "Every query goes through one typed interface, so the planned pagination change touches one module."}],
+  "key_findings": [
+    {"title": "Command injection in export_widgets", "detail": "The format argument is interpolated into a shell command.", "issues": ["RA-001"]},
+    {"title": "Count inventory returns the wrong field", "detail": "The tool declares count and returns total, so every caller reads nothing.", "issues": ["RA-002"]}
+  ],
+  "issues": [
+    {"id": "RA-001", "priority": "P0", "tag": "security", "title": "Shell command built from tool argument", "dimension": "security", "evidence": [{"file": "src/tools/export.ts", "line": 42, "note": "template string into exec()"}], "impact": "Any client can run commands as the server user.", "verified": "Traced args.format to exec() with no validation.", "fix": "Use execFile with an argv list and an allowlist of formats.", "effort": "S", "confidence": "high",
+     "task": {"goal": "export_widgets runs its converter without a shell and only for allowed formats.", "scope": ["src/tools/export.ts", "test/export.test.ts"], "do_not_touch": ["src/store/", "the export file layout"], "steps": ["Add FORMATS = ['csv'] and reject other values before any process starts", "Replace exec(`convert ${format}`) with execFile('convert', [format])"], "failing_test": "test/export.test.ts: calling export_widgets with format 'csv; id' returns an invalid-argument error and spawns no process", "acceptance": ["npm test -- test/export.test.ts exits 0", "the new test fails on the current HEAD"], "decisions": []}},
+    {"id": "RA-002", "priority": "P1", "tag": "bug", "title": "Count inventory returns total, declares count", "dimension": "correctness", "evidence": [{"file": "src/tools/inventory.ts", "line": 31, "note": "returns {total}; output schema declares count"}], "impact": "Every caller of the count tool reads an absent field.", "verified": "Read the handler and the declared output schema; no path sets count.", "fix": "Return count from the handler and pin it with a test of the tool call.", "effort": "S", "confidence": "high",
+     "task": {"goal": "count_inventory returns the declared count field.", "scope": ["src/tools/inventory.ts", "test/inventory.test.ts"], "do_not_touch": ["the tool's input schema"], "steps": ["Return {count: total} from the handler"], "failing_test": "test/inventory.test.ts: calling count_inventory over a store of 3 widgets returns count 3", "acceptance": ["npm test -- test/inventory.test.ts exits 0"], "decisions": []}},
+    {"id": "RA-005", "priority": "P2", "tag": "gap", "title": "list_widgets ignores its cursor argument", "dimension": "delivery", "evidence": [{"file": "src/tools/list.ts", "line": 17, "note": "SELECT * without LIMIT; args.cursor unused"}], "impact": "Pagination is documented and absent; response size grows with the table.", "verified": "By inspection: args.cursor has no reader.", "fix": "Add cursor pagination in the store and the tool.", "effort": "M", "confidence": "high",
+     "task": {"goal": "list_widgets returns pages of at most 50 rows and a next cursor.", "scope": ["src/tools/list.ts", "src/store/index.ts", "test/list.test.ts"], "do_not_touch": ["the store's other queries"], "steps": ["Add store.listPage(cursor, limit) ordered by id", "Return {items, nextCursor} from the tool"], "failing_test": "test/list.test.ts: a store of 3 rows with limit 2 returns 2 rows and a cursor that yields the third", "acceptance": ["npm test -- test/list.test.ts exits 0"], "decisions": ["Page size: 50 or caller-set with a maximum"]}},
+    {"id": "RA-007", "priority": "P2", "tag": "agent", "title": "Tool descriptions under 40 characters", "dimension": "agent", "evidence": [{"file": "src/tools/index.ts", "line": 9, "note": "four tools"}], "impact": "Agents guess at arguments; catalog area loses points.", "verified": "mcpeval score, catalog area.", "fix": "Write full descriptions and declare output schemas.", "effort": "S", "confidence": "high",
+     "task": {"goal": "Every tool has a description of at least one sentence per argument and an output schema.", "scope": ["src/tools/index.ts"], "do_not_touch": ["tool names", "handlers"], "steps": ["Write descriptions", "Declare outputSchema per tool"], "failing_test": "test/catalog.test.ts: tools/list returns an outputSchema for every tool", "acceptance": ["npm test -- test/catalog.test.ts exits 0", "mcpeval score catalog area rises"], "decisions": []}},
+    {"id": "RA-004", "priority": "P3", "tag": "arch", "title": "Transport layer queries the store directly", "dimension": "architecture", "evidence": [{"file": "src/transport/http.ts", "line": 58, "note": "store.raw() call"}], "impact": "One handler bypasses the service layer's validation.", "verified": "Graph: one importer of the store outside the service layer.", "fix": "Route the call through the service.", "effort": "S", "confidence": "high",
+     "task": {"goal": "No module outside src/service imports the store; no behaviour change.", "scope": ["src/transport/http.ts", "src/service/widgets.ts"], "do_not_touch": ["HTTP routes and responses"], "steps": ["Add the missing service method", "Call it from the handler"], "failing_test": "test/http.test.ts: GET /widgets/raw returns the same body as before through the service", "acceptance": ["npm test exits 0 for test/http.test.ts", "graph importers_of src/store shows only src/service"], "decisions": []}}
+  ],
+  "architecture": {"top": "AR-001", "why": "Three tools reach the store on their own; one Inventory module puts paging, totals and validation in one place before RA-005 adds paging.",
+    "candidates": [
+      {"id": "AR-001", "title": "Deepen the Inventory module", "strength": "Strong", "category": "local-substitutable",
+       "files": ["src/tools/list.ts", "src/tools/inventory.ts", "src/transport/http.ts", "src/store/index.ts"],
+       "problem": "Each tool is shallow: it re-implements queries the store already exposes, so totals and paging have no locality.",
+       "solution": "One Inventory module with list(cursor) and count(); tools and HTTP call it; the store becomes its internal adapter.",
+       "before": ["list tool -> store.raw()", "count tool -> store.query() + own totals", "http handler -> store.raw()"],
+       "after": ["Inventory module: list(cursor), count()", "tools and HTTP call Inventory only", "store adapter behind the Inventory seam"],
+       "wins": ["locality: paging in one module", "leverage: one interface, 3 callers", "tests hit one interface"],
+       "evidence": [{"file": "src/tools/list.ts", "line": 17, "note": "SQL in the tool"}, {"file": "src/transport/http.ts", "line": 58, "note": "store.raw()"}],
+       "issues": ["RA-004", "RA-005"], "adr": null,
+       "task": {"goal": "Tools and HTTP reach inventory data only through src/inventory/index.ts; no behaviour change.", "scope": ["src/inventory/index.ts (new)", "src/tools/list.ts", "src/tools/inventory.ts", "src/transport/http.ts", "test/inventory-module.test.ts (new)"], "do_not_touch": ["tool names and schemas", "src/store/index.ts interface"], "steps": ["Write list() and count() in src/inventory/index.ts over the store", "Point the two tools and the HTTP handler at them", "Delete the query code left in the tools"], "failing_test": "test/inventory-module.test.ts: over a test store of 3 widgets, count() returns 3 and list() returns them in id order", "acceptance": ["npm test exits 0 for test/inventory-module.test.ts, test/list.test.ts, test/http.test.ts", "graph importers_of src/store shows only src/inventory"], "decisions": []}},
+      {"id": "AR-002", "title": "Merge the two widget validators", "strength": "Worth exploring", "category": "in-process",
+       "files": ["src/tools/validate.ts", "src/service/validate.ts"],
+       "problem": "Two shallow validators with the same rules drift apart.",
+       "solution": "One validator in the Inventory module; both call sites use it.",
+       "before": ["tools/validate.ts", "service/validate.ts"], "after": ["Inventory.validate()"],
+       "wins": ["locality: one rule set"], "evidence": [{"file": "src/tools/validate.ts", "line": 3, "note": "same regex as service"}],
+       "issues": [], "adr": null,
+       "task": {"goal": "One widget validator; no behaviour change.", "scope": ["src/tools/validate.ts", "src/service/validate.ts", "src/inventory/index.ts"], "do_not_touch": ["error messages"], "steps": ["Move the service validator into Inventory", "Delete tools/validate.ts and update its two callers"], "failing_test": "test/validate.test.ts: an id with a space is rejected with the current message", "acceptance": ["npm test -- test/validate.test.ts exits 0"], "decisions": []}}
+    ]},
+  "product": {
+    "gaps": [
+      {"id": "GP-001", "title": "Export promises CSV and JSON; only CSV exists", "promise": {"source": "README.md:41", "text": "Export widgets as CSV or JSON"}, "actual": {"file": "src/tools/export.ts", "line": 20, "note": "format allowlist holds csv only"}, "who": "Agents that feed exports into JSON pipelines", "issues": [],
+       "task": {"goal": "export_widgets writes JSON when format is json.", "scope": ["src/tools/export.ts", "test/export.test.ts"], "do_not_touch": ["CSV output"], "steps": ["Add json to FORMATS", "Serialize rows with JSON.stringify"], "failing_test": "test/export.test.ts: format json writes a file that parses to 3 widgets", "acceptance": ["npm test -- test/export.test.ts exits 0"], "decisions": []}}
+    ],
+    "features": [
+      {"id": "FT-001", "title": "Low-stock alert tool", "user": "Inventory agent", "job": "Find widgets below a reorder threshold in one call", "builds_on": "src/tools/inventory.ts (count journey)", "measure": "Calls per day; list_widgets calls it replaces", "horizon": "Now", "size": "S", "basis": "project", "depends_on": ["RA-002"],
+       "task": {"goal": "A low_stock tool returns widgets whose quantity is below the given threshold.", "scope": ["src/tools/low-stock.ts (new)", "src/tools/index.ts", "test/low-stock.test.ts (new)"], "do_not_touch": ["existing tools"], "steps": ["Add Inventory.belowThreshold(n)", "Register the low_stock tool with a typed schema"], "failing_test": "test/low-stock.test.ts: threshold 5 over quantities 2, 7, 4 returns the two widgets with 2 and 4", "acceptance": ["npm test -- test/low-stock.test.ts exits 0"], "decisions": []}},
+      {"id": "FT-002", "title": "Inventory change feed", "user": "Inventory agent", "job": "React to stock changes without polling", "builds_on": "src/store/index.ts", "measure": "Polling calls removed", "horizon": "Later", "size": "L", "basis": "project", "depends_on": ["AR-001"],
+       "task": {"goal": "Clients subscribe to widget quantity changes.", "scope": ["src/inventory/", "src/transport/"], "do_not_touch": ["existing tool responses"], "steps": ["Emit change events from Inventory", "Expose an MCP resource subscription"], "failing_test": "test/feed.test.ts: a quantity update emits one event to a subscriber", "acceptance": ["npm test -- test/feed.test.ts exits 0"], "decisions": ["Transport: MCP resource subscription or webhook"]}}
+    ]},
+  "agent": {"surface": "MCP server (src/server.ts)", "harness": "mcpeval 0.6.0", "standard": "mcpeval-standard/2", "readiness": 74, "gate": "no manifest", "areas": [{"name": "protocol", "score": 100}, {"name": "catalog", "score": 41}, {"name": "context", "score": 90}, {"name": "error-honesty", "score": 75}, {"name": "reliability", "score": 70}, {"name": "coverage", "score": 80}], "score": 7.1, "basis": "measured", "notes": ["Unannotated tools were not called; coverage counts them as untested."]},
+  "roadmap": {"target": 10, "ceiling": null, "phases": [
+    {"id": "phase-1", "title": "Safety", "goal": "Remove the injection.", "expected_score": 6.5, "prs": [
+      {"id": "PR-1.1", "title": "Run exports without a shell", "closes": ["RA-001"], "scope": ["src/tools/export.ts", "test/export.test.ts"], "acceptance": ["New test passes a format containing ; and asserts rejection"], "model": "deep", "effort": "S", "depends_on": []}]},
+    {"id": "phase-2", "title": "Delivery", "goal": "Every core journey does what it claims.", "expected_score": 9.0, "prs": [
+      {"id": "PR-2.1", "title": "Return count from the inventory tool", "closes": ["RA-002"], "scope": ["src/tools/inventory.ts", "test/inventory.test.ts"], "acceptance": ["New test calls the tool and reads count"], "model": "standard", "effort": "S", "depends_on": []},
+      {"id": "PR-2.2", "title": "Add JSON export", "closes": ["GP-001"], "scope": ["src/tools/export.ts", "test/export.test.ts"], "acceptance": ["New test parses a JSON export"], "model": "standard", "effort": "S", "depends_on": ["PR-1.1"]}]},
+    {"id": "phase-3", "title": "Structure", "goal": "One Inventory module behind one seam.", "expected_score": 9.5, "prs": [
+      {"id": "PR-3.1", "title": "Deepen the Inventory module", "closes": ["AR-001", "RA-004"], "scope": ["src/inventory/", "src/tools/", "src/transport/http.ts"], "acceptance": ["Interface test passes; touched tests unchanged and passing"], "model": "standard", "effort": "M", "depends_on": ["PR-2.1"]},
+      {"id": "PR-3.2", "title": "Decide the page size", "closes": [], "scope": ["spec only"], "acceptance": ["User approves the page-size rule"], "model": "deep", "effort": "S", "depends_on": []},
+      {"id": "PR-3.3", "title": "Paginate list_widgets", "closes": ["RA-005"], "scope": ["src/inventory/", "src/tools/list.ts"], "acceptance": ["New test pages a table of three rows with a cursor"], "model": "standard", "effort": "M", "depends_on": ["PR-3.1", "PR-3.2"]}]},
+    {"id": "phase-4", "title": "Features", "goal": "Low-stock answers in one call.", "expected_score": 10, "prs": [
+      {"id": "PR-4.1", "title": "Add the low_stock tool", "closes": ["FT-001"], "scope": ["src/tools/low-stock.ts", "src/tools/index.ts"], "acceptance": ["New test returns the two low widgets"], "model": "standard", "effort": "S", "depends_on": ["PR-3.1"]}]}
+  ]}
+}
