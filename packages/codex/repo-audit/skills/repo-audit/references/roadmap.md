@@ -19,14 +19,14 @@ One PR = one goal, reviewable in one sitting (~<400 changed lines excl. generate
 Rules: behavior fixes ship with regression tests; refactors state no behavior change and pass unchanged suite; never mix refactor and fix; keep `main` releasable after each merge; flag conflicts with open PRs/branches.
 
 ## `plan.md` & handoff to `spec-workflow`
-Write `plan.md` in project-local `<audit_dir>/<YYYY-MM-DD>/` (`<repo>/.repo-audit/<YYYY-MM-DD>/`, git-excluded via `info/exclude`) next to `audit.json` and `report.html`, never committed. First line MUST be: `Private. Not for the repository.`
+Write `plan.md` in the private `audit_run_dir` from Stage 0 next to `audit.json` and `report.html`. First line MUST be: `Private. Not for the repository.`
 
 Format each `## Phase N: <title>` using **either**:
 1. Single-line `- **PR-N.M: <title>**: ...` bullets, **or**
 2. `### PR-N.M: <title>` with plain `Key: value` lines (`Closes:`, `Scope:`, `Acceptance:`, `Depends on:`, `Model:`, `Effort:`, `Summary:`) and **zero** `- ` markers inside `## Phase N`.
 
-Store full multi-bullet task contracts and slice specs (objective, why, scope, out of scope, constraints, approach, affected areas, dependencies, risks, validation checklist, acceptance criteria) in `<audit_dir>/<YYYY-MM-DD>/specs/phase-NN/PR-N.M.spec.md`.
-Stages 0-8 keep all audit files strictly inside project-local `<audit_dir>` (git-excluded via `info/exclude`). Opt-in Stage 9 hands off `plan.md` (or a per-slice analysis file) into `spec-workflow` inside a clean worktree via `spec_cli.py init` with `.specs/` and `.repo-audit/` git-excluded (`execution.md`).
+Store full multi-bullet task contracts and slice specs (objective, why, scope, out of scope, constraints, approach, affected areas, dependencies, risks, validation checklist, acceptance criteria) in `$audit_run_dir/specs/phase-NN/PR-N.M.spec.md`.
+Opt-in Stage 9 hands off the plan or a per-slice analysis file into `spec-workflow` in a clean worktree via `spec_cli.py init` with `.specs/` git-excluded (`execution.md`).
 
 ## Ceiling
 If a dimension cannot reach 10 (upstream limit or confirmed trade-off), document the reason and max score in `roadmap.ceiling`; never pad the roadmap.

@@ -12,10 +12,11 @@ command -v -a mcpeval      # report stale copies if >1 path
 If older or missing, stop and ask user approval to install (`npm install --global @cavi-ai/mcp-eval`, `cargo install mcpeval --locked`, or `brew install cavi-ai/tap/mcpeval`). Never report a score from an older binary.
 
 Find launch command from repo (`package.json` bin, `Cargo.toml` bin, README, `mcp-eval.manifest.json`). Run against an already-built binary; if unbuilt, score by inspection and state so.
+Use the absolute `audit_run_dir` from the verified Stage 0 preflight for both outputs.
 ```sh
-mcpeval score --server <name> --format json -- <server cmd> > mcpeval.score.json
+mcpeval score --server <name> --format json -- <server cmd> > "$audit_run_dir/mcpeval.score.json"
 # If mcp-eval.manifest.json exists, also run the gate:
-mcpeval probe --server <name> --manifest mcp-eval.manifest.json --format json -- <server cmd> > mcpeval.report.json
+mcpeval probe --server <name> --manifest mcp-eval.manifest.json --format json -- <server cmd> > "$audit_run_dir/mcpeval.report.json"
 ```
 Use `--url <endpoint>` instead of `-- <server cmd>` for Streamable HTTP.
 
@@ -30,7 +31,7 @@ Rules:
 ## Other agentic projects
 Order: repo's own eval suite -> framework harness (e.g., `claude plugin eval`, SDK eval runner) -> small scripted scenario set against real entry point. State harness used; if unrunnable, score by inspection ("by inspection, not measured").
 
-Set `audit_run_dir` to the absolute, project-local `<audit_dir>/<YYYY-MM-DD>/` path and `plugin_dir` to the plugin directory. Verify the audit directory is git-excluded before creating `"$audit_run_dir/plugin-eval"` for the private run.
+Set `plugin_dir` to the plugin directory and use the verified Stage 0 `audit_run_dir` for the private eval output.
 
 ```sh
 claude plugin eval "$plugin_dir" --no-publish \

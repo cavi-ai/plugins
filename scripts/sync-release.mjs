@@ -55,18 +55,20 @@ async function stageCodexPackage({ root, name, source, commit }) {
   }
 }
 
-// Point every host projection of one plugin at a release: the release pin, the Claude marketplace
-// source, each discovery install command and, when the plugin ships one, the vendored Codex package.
-export async function syncRelease({ root, name, source, tag, commit }) {
+// Point every host projection at a tagged release or refresh an existing source revision pin.
+export async function syncRelease({ root, name, source, tag, commit, revisionOnly = false }) {
   if (!CANONICAL.includes(name)) throw new Error(`not a catalog plugin: ${name}`);
-  if (typeof tag !== "string" || !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)) throw new Error("tag must be vX.Y.Z");
+  if (revisionOnly && tag !== undefined) throw new Error("use either --tag or --revision-only");
+  if (!revisionOnly && (typeof tag !== "string" || !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag))) throw new Error("tag must be vX.Y.Z");
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw new Error("commit must be a full lowercase SHA");
-  const release = { tag, commit };
+  const release = revisionOnly ? undefined : { tag, commit };
 
   const releases = await readJson(path.join(root, RELEASES));
-  const pinned = Object.fromEntries(CANONICAL.filter((plugin) => plugin === name || Object.hasOwn(releases, plugin)).map((plugin) => [plugin, plugin === name ? release : releases[plugin]]));
   const catalog = await readJson(path.join(root, "catalog.json"));
   const canonical = catalog.plugins.find((plugin) => plugin.name === name);
+  if (revisionOnly && (!canonical?.revision || Object.hasOwn(releases, name))) {
+    throw new Error(`${name} must have a source revision pin and no release pin`);
+  }
   const updateRevision = Boolean(canonical?.revision && canonical.revision !== commit);
   if (updateRevision) canonical.revision = commit;
   const hosts = [];
@@ -84,7 +86,10 @@ export async function syncRelease({ root, name, source, tag, commit }) {
   const staged = CODEX_PACKAGES[name] ? await stageCodexPackage({ root, name, source, commit }) : null;
   try {
     if (updateRevision) await writeJson(path.join(root, "catalog.json"), catalog);
-    await writeJson(path.join(root, RELEASES), pinned);
+    if (release) {
+      const pinned = Object.fromEntries(CANONICAL.filter((plugin) => plugin === name || Object.hasOwn(releases, plugin)).map((plugin) => [plugin, plugin === name ? release : releases[plugin]]));
+      await writeJson(path.join(root, RELEASES), pinned);
+    }
     await writeJson(path.join(root, CLAUDE_MARKETPLACE), claude);
     for (const host of DISCOVERY_HOSTS) await writeJson(path.join(root, `providers/${host}/catalog.json`), discovery[host]);
     if (staged) {
@@ -111,7 +116,7 @@ const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPa
 if (invoked) {
   const argv = process.argv.slice(2);
   try {
-    const result = await syncRelease({ root: process.cwd(), name: option(argv, "--name"), source: option(argv, "--source"), tag: option(argv, "--tag"), commit: option(argv, "--commit") });
+    const result = await syncRelease({ root: process.cwd(), name: option(argv, "--name"), source: option(argv, "--source"), tag: option(argv, "--tag"), commit: option(argv, "--commit"), revisionOnly: argv.includes("--revision-only") });
     console.log(JSON.stringify(result));
   } catch (error) {
     console.error(error.message);

@@ -26,6 +26,8 @@ node scripts/sync-release.mjs --name mlx-agent --source <checkout at the tag> --
 node --test && node scripts/validate-catalog.mjs
 ```
 
+For an unreleased, revision-pinned plugin, use `--revision-only` in place of `--tag` with a source checkout at the pinned commit.
+
 ## Claude Code
 
 Add the marketplace, then install a plugin:

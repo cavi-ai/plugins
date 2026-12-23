@@ -14,6 +14,8 @@ import shutil
 import stat
 import subprocess
 import sys
+from datetime import datetime, timezone
+from uuid import uuid4
 
 MCPEVAL_MIN = (0, 6, 0)
 IGNORED_DIRS = frozenset({
@@ -346,14 +348,23 @@ def audit_dir_exclude_info(root, target_audit_dir):
     exclude_path = exclude_path.strip() if rc == 0 and exclude_path.strip() else None
     real_root = os.path.realpath(root)
     real_target = os.path.realpath(target_audit_dir)
+    rel_target = None
     if real_target.startswith(real_root + os.sep):
-        rel_target = os.path.relpath(real_target, real_root)
-        check_rc, _, _ = run(["git", "-C", root, "check-ignore", "-q", rel_target])
-        excluded = check_rc == 0
-    else:
-        excluded = False
+        rel_target = os.path.relpath(real_target, real_root).replace(os.sep, "/")
+    local = bool(rel_target and rel_target.split("/")[0].lower() != ".git"
+                 and not any(char in rel_target for char in "\r\n"))
+    pattern = None
+    excluded = False
+    if local:
+        tracked_rc, tracked, _ = run(["git", "-C", root, "ls-files", "-z", "--", f":(literal){rel_target}"])
+        if tracked_rc == 0 and not tracked:
+            escaped = re.sub(r"([\\*?\[\] ])", r"\\\1", rel_target)
+            pattern = f"/{escaped}/"
+            check_rc, _, _ = run(["git", "-C", root, "check-ignore", "-q", "--", f"{rel_target}/"])
+            excluded = check_rc == 0
     return {
         "git_exclude_path": exclude_path,
+        "audit_dir_exclude_pattern": pattern,
         "audit_dir_excluded": excluded,
     }
 
@@ -378,7 +389,7 @@ def agent_sessions_facts():
 
 
 def previous_audit(base):
-    found = sorted(glob.glob(os.path.join(base, "*", "audit.json")))
+    found = sorted(glob.glob(os.path.join(glob.escape(base), "*", "audit.json")))
     return found[-1] if found else None
 
 
@@ -391,6 +402,7 @@ def main():
     root = repo["root"]
     target_audit_dir = audit_dir(repo)
     exclude_info = audit_dir_exclude_info(root, target_audit_dir)
+    run_name = f"{datetime.now(timezone.utc):%Y-%m-%dT%H%M%S.%fZ}-{uuid4().hex[:8]}"
     out = {
         "repo": repo,
         "graph": graph_facts(root),
@@ -401,9 +413,9 @@ def main():
         "stack": stack_facts(root),
         "agentic": agentic_hints(root),
         "audit_dir": target_audit_dir,
-        "audit_dir_excluded": exclude_info["audit_dir_excluded"],
-        "git_exclude_path": exclude_info["git_exclude_path"],
-        "previous_audit": previous_audit(target_audit_dir),
+        "audit_run_dir": os.path.join(target_audit_dir, run_name),
+        **exclude_info,
+        "previous_audit": previous_audit(target_audit_dir) if exclude_info["audit_dir_excluded"] else None,
     }
     print(json.dumps(out, indent=2))
     return 0

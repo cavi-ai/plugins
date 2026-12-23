@@ -4,15 +4,15 @@ Spec-driven, one PR slice at a time. Never run: the complete test suite, a full-
 
 ## Host-agnostic handoff (`spec-workflow`)
 
-Execute from a clean worktree using `spec_cli.py` on any host (keep `.specs/` and `.repo-audit/` untracked and git-excluded, and all audit artifacts in project-local `<audit_dir>`):
+Execute from a clean worktree using `spec_cli.py` on any host. Use the absolute `audit_run_dir` that contains the selected plan, whether it was freshly generated or reused.
 
 1. **Select & verify deps:** Resolve target against private `plan.md` (`PR-N.M`, `phase-N`, or bare `--execute` for full roadmap). Reject unknown targets. Run selected slices in dependency/roadmap order; before each slice, confirm prerequisite PR merges exist in its base (else stop and report the blocker).
 2. **Clean worktree & git-exclude:** Create a clean worktree from an up-to-date default branch:
    `git worktree add <worktree> -b audit/<pr-id>-<slug> <default-branch>` (or branch in our fork if not owner).
-   Append `.specs/` and `.repo-audit/` to `$(git -C <worktree> rev-parse --path-format=absolute --git-path info/exclude)` if not already ignored.
+   Append `.specs/` to `$(git -C <worktree> rev-parse --path-format=absolute --git-path info/exclude)` if not already ignored.
 3. **Initialize feature specs:**
-   - **Full roadmap handoff:** `spec_cli.py --repo-root <worktree> init <audit_dir>/plan.md`
-   - **Single-slice handoff (recommended per PR):** Copy the selected slice with its `## Phase N` heading into project-local `<audit_dir>/PR-N.M.analysis.md` (title = PR ID + title, exactly one PR entry) and run `spec_cli.py --repo-root <worktree> init --analysis <slice-analysis.md>` (add `--light` for small 1-3 file fixes). Use the returned `<feature-id>`.
+   - **Full roadmap handoff:** `spec_cli.py --repo-root <worktree> init "$audit_run_dir/plan.md"`
+   - **Single-slice handoff (recommended per PR):** Copy the selected slice with its `## Phase N` heading into `$audit_run_dir/PR-N.M.analysis.md` (title = PR ID + title, exactly one PR entry) and run `spec_cli.py --repo-root <worktree> init --analysis "$audit_run_dir/PR-N.M.analysis.md"` (add `--light` for small 1-3 file fixes). Use the returned `<feature-id>`.
 4. **Populate & sync:** Copy scope, approach, constraints, affected files, risks, validation checklist, acceptance criteria, and verified prerequisite merge refs from the slice task contract into the generated specs (keep `- Depends On: none` for single-item in-feature deps). Run `spec_cli.py --repo-root <worktree> sync-state`.
 5. **Validate, lanes & pre-dispatch gate:**
    - `spec_cli.py --repo-root <worktree> validate --target <feature-id>`
