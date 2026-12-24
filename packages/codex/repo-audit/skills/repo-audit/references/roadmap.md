@@ -4,13 +4,14 @@ Built from each dimension's `to_ten` list so completing it closes the score gap.
 
 ## Phase order
 1. **Safety:** P0s, then P1 `security` and `urgent` bugs (smallest diffs).
-2. **Delivery:** `gap` issues, functional gaps (`GP-`), and core-journey bugs, each with a journey test.
-3. **Structure:** `Strong` deepening candidates (`AR-`, top first), then `Worth exploring` (1 module/PR after surrounding tests exist; fold duplication in).
-4. **Performance & memory:** with before/after measurements.
-5. **Agent readiness:** when applicable (earlier if agent P0/P1 exists).
-6. **Features:** `Now` and `Next` (`FT-`), vertical slices after `depends_on`.
-7. **Polish:** P3/P4.
-8. **Product bets:** `Later` features & research items (only if requested).
+2. **CI/CD:** P1 `cicd` issues: missing CI, cache, matrix sprawl, duplicate runners, uncancelled duplicate triggers.
+3. **Delivery:** `gap` issues, functional gaps (`GP-`), and core-journey bugs, each with a journey test.
+4. **Structure:** `Strong` deepening candidates (`AR-`, top first), then `Worth exploring` (1 module/PR after surrounding tests exist; fold duplication in).
+5. **Performance & memory:** with before/after measurements.
+6. **Agent readiness:** when applicable (earlier if agent P0/P1 exists).
+7. **Features:** `Now` and `Next` (`FT-`), vertical slices after `depends_on`.
+8. **Polish:** P3/P4.
+9. **Product bets:** `Later` features & research items (only if requested).
 
 Items with non-empty `decisions` get a user-approved decision-spec slice before implementation.
 

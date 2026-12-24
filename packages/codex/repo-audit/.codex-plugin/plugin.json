@@ -1,6 +1,6 @@
 {
   "name": "repo-audit",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Graph-first project audit: core journeys, correctness, design, product security, performance, tests, and agent readiness scored 1-10 with evidence; P0-P4 issues, architecture deepening candidates, functional gaps and recommended features, each with an agent-ready task contract; and a PR-by-PR roadmap to 10/10.",
   "author": {
     "name": "Sasan Sotoodehfar",

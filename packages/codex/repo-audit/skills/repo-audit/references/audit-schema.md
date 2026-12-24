@@ -45,6 +45,6 @@
 }
 ```
 
-- `project.journeys`: 3-8 core journeys (`lenses.md`); use `unverified` if not read end to end. Dimension keys match `scoring.md`.
+- `project.journeys`: 3-8 core journeys (`lenses.md`); use `unverified` if not read end to end. Dimension keys match `scoring.md`, including `cicd`.
 - `key_findings`: 3-6 findings explaining the score. Omit `agent` and `research` when inapplicable. `roadmap.ceiling`: reason string if any dimension cannot reach 10, else `null`.
 - `architecture`: 2-6 candidates + `top`. `product.gaps` / `product.features` (3-8). Every item in `issues`, `architecture.candidates`, `product.gaps`, `product.features` carries a `task` contract (`issues.md`); PR `closes` may reference any of their IDs.

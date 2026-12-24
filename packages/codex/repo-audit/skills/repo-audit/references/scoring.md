@@ -12,6 +12,7 @@ Compute scores from verified findings, never chosen first and rationalized later
 | `performance` | Performance, memory, algorithms | 10 |
 | `tests` | Tests of the core journeys | 10 |
 | `maintainability` | Maintainability and duplication | 10 |
+| `cicd` | CI/CD efficiency and correctness | 15 |
 | `agent` | Agent readiness (agentic projects only) | 15 |
 
 `overall = sum(score * weight) / sum(scored weights)` (1 decimal). Unassessed dimensions are `null` with a reason (excluded from sum; never guessed). Under `--quick`, set `method.partial: true`.
@@ -34,6 +35,7 @@ Each dimension records: `score`, one-line `rationale`, `issues` that lowered it,
 | Any open P0 | 4.0 |
 | A core journey does not work end to end | 5.0 |
 | Any open P1 tagged `security` | 6.0 |
+| Any open P1 tagged `cicd` | 6.0 |
 
 ## Honesty rules
 - 10 is reachable, never withheld by habit, never granted with an open P0-P3 in that dimension.

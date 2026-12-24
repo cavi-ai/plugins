@@ -12,7 +12,7 @@
 Priority = impact x likelihood x reach (not effort).
 
 ## Tags & record
-Primary tag: `security`, `bug`, `gap` (unmet/partial claimed capability), `perf`, `tests`, `arch`, `debt`, `agent`. Add `urgent` to P0/P1 `bug` issues.
+Primary tag: `security`, `bug`, `gap` (unmet/partial claimed capability), `perf`, `tests`, `arch`, `debt`, `agent`, `cicd`. Add `urgent` to P0/P1 `bug` issues.
 
 ```json
 {
@@ -56,4 +56,4 @@ Required on every issue (`RA-`), deepening candidate (`AR-`), gap (`GP-`), and f
 Refactor tasks state "no behaviour change" in `goal`, pin behaviour at the new interface in `failing_test`, and include the touched package's unchanged suite in `acceptance`.
 
 ## Not issues
-Omit: style preferences without consequence, hypothetical scale without growth evidence, vendored/generated code, hosting/branch settings, CI/release pipelines, dependency bookkeeping, runtime version floors, and doc housekeeping.
+Omit: style preferences without consequence, hypothetical scale without growth evidence, vendored/generated code, hosting account settings, UI branch protection, live CI dashboards, dependency bookkeeping unrelated to CI, and doc housekeeping. CI/CD waste is in scope (`cicd.md`).

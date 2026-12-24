@@ -1,6 +1,6 @@
 # Analysis lenses
 
-Audit the project itself: purpose, delivery, design, and code. Never report hosting, branch settings, CI/release pipelines, dependency bookkeeping, runtime version floors, or doc housekeeping.
+Audit the project itself: purpose, delivery, design, code, and CI/CD. Never report hosting account settings, UI branch protection, live CI dashboards, dependency bookkeeping unrelated to CI, or doc housekeeping.
 
 Work top down before opening files:
 1. Purpose and users (2-3 sentences).
@@ -23,6 +23,9 @@ Injection (shell, SQL, path, template), SSRF, unsafe deserialization, AuthN/Auth
 
 ## Performance, memory, algorithms
 Hot-path repeated parse/compile in loops, sync I/O on async path, per-request large allocations, N+1 calls, missing pagination; unbounded caches/buffers, whole-file reads of unbounded inputs, long-lived leaks, large clones; quadratic+ on growing input, linear scans where map fits. State input size where it matters (below that, omit). Mark unmeasured findings "by inspection".
+
+## CI/CD
+Required. Run `scripts/inspect_ci.py` and apply `cicd.md`. Missing CI, uncached installs, version-matrix sprawl, duplicate jobs/runners, and uncancelled `push`+`pull_request` full runs are P1 `cicd`. Wasteful CI/CD cannot score as a healthy repository.
 
 ## Tests
 Core journeys with/without failure-catching tests (`query tests_for`); vacuous tests (no assertions, mock unit under test, pass with prod code deleted); untested error/concurrency/recovery paths.

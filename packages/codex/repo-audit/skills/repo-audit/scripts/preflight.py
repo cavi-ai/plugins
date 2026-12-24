@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 MCPEVAL_MIN = (0, 6, 0)
+AUDIT_RUN_TIMESTAMP_FORMAT = "%Y-%m-%dT%H%M%S.%fZ"
 IGNORED_DIRS = frozenset({
     ".git",
     "node_modules",
@@ -310,16 +311,27 @@ def agentic_hints(root):
                     m = []
                 if m:
                     hints.append({"file": rel_file(f), "matches": m})
-        for f in ("mcp-eval.manifest.json", "mcp.json", ".mcp.json", ".codex-plugin", "SKILL.md"):
-            if os.path.exists(os.path.join(d, f)):
+        for f in ("mcp-eval.manifest.json", "mcp.json", ".mcp.json", "SKILL.md"):
+            if _is_regular_file(os.path.join(d, f)):
                 hints.append({"file": rel_file(f), "matches": ["present"]})
+        manifest_path = os.path.join(d, "plugin.json")
+        if _is_regular_file(manifest_path):
+            try:
+                with open(manifest_path, encoding="utf-8") as handle:
+                    manifest = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            if isinstance(manifest, dict) and isinstance(manifest.get("name"), str):
+                capabilities = [key for key in ("commands", "hooks", "mcpServers", "skills") if manifest.get(key)]
+                if capabilities:
+                    hints.append({"file": rel_file("plugin.json"), "matches": capabilities})
     return {"hints": hints, "note": "hints only; confirm the surface in code before scoring"}
 
 
 def audit_dir(repo):
     """Project-local home of this repo's audits: <repo>/.repo-audit by default.
-    When REPO_AUDIT_DIR is set, relative and in-repo paths resolve directly;
-    external paths append the repo slug. Never dumps files at the repo root."""
+    REPO_AUDIT_DIR may name a relative or in-repo path; a path outside the
+    checkout falls back to the default. Never dumps files at the repo root."""
     root = os.path.realpath(repo["root"])
     root_prefix = root if root.endswith(os.sep) else root + os.sep
     default = os.path.join(root, ".repo-audit")
@@ -334,12 +346,9 @@ def audit_dir(repo):
         candidate = os.path.abspath(expanded)
 
     real = os.path.realpath(candidate)
-    if real == root:
-        return default
-    if real.startswith(root_prefix):
+    if real != root and real.startswith(root_prefix):
         return real
-    slug = ((repo.get("name") or os.path.basename(root)).replace("/", "-")) or "repo"
-    return os.path.join(candidate, slug)
+    return default
 
 
 def audit_dir_exclude_info(root, target_audit_dir):
@@ -360,26 +369,13 @@ def audit_dir_exclude_info(root, target_audit_dir):
         if tracked_rc == 0 and not tracked:
             escaped = re.sub(r"([\\*?\[\] ])", r"\\\1", rel_target)
             pattern = f"/{escaped}/"
-            check_rc, _, _ = run(["git", "-C", root, "check-ignore", "-q", "--", f"{rel_target}/"])
+            check_rc, _, _ = run(["git", "-C", root, "check-ignore", "-q", "--", f"./{rel_target}/"])
             excluded = check_rc == 0
     return {
         "git_exclude_path": exclude_path,
         "audit_dir_exclude_pattern": pattern,
         "audit_dir_excluded": excluded,
     }
-
-
-def codex_facts():
-    """The Codex CLI and the model its config selects. The plugin pins no Codex model."""
-    path = shutil.which("codex")
-    model = None
-    try:
-        import tomllib
-        with open(os.path.join(os.path.expanduser("~"), ".codex", "config.toml"), "rb") as f:
-            model = tomllib.load(f).get("model")
-    except (OSError, ValueError, ImportError):
-        pass
-    return {"installed": bool(path), "version": run([path, "--version"])[1] if path else None, "model": model}
 
 
 def agent_sessions_facts():
@@ -389,8 +385,21 @@ def agent_sessions_facts():
 
 
 def previous_audit(base):
-    found = sorted(glob.glob(os.path.join(glob.escape(base), "*", "audit.json")))
-    return found[-1] if found else None
+    def sort_key(path):
+        run_name = os.path.basename(os.path.dirname(path))
+        try:
+            if "T" in run_name:
+                stamp, _ = run_name.rsplit("-", 1)
+                started = datetime.strptime(stamp, AUDIT_RUN_TIMESTAMP_FORMAT).replace(tzinfo=timezone.utc)
+            else:
+                # Legacy names only record the local date. Use its start for comparisons.
+                started = datetime.strptime(run_name, "%Y-%m-%d")
+            return started.timestamp(), run_name
+        except (ValueError, OverflowError, OSError):
+            return float("-inf"), run_name
+
+    found = glob.iglob(os.path.join(glob.escape(base), "*", "audit.json"))
+    return max(found, key=sort_key, default=None)
 
 
 def main():
@@ -402,12 +411,12 @@ def main():
     root = repo["root"]
     target_audit_dir = audit_dir(repo)
     exclude_info = audit_dir_exclude_info(root, target_audit_dir)
-    run_name = f"{datetime.now(timezone.utc):%Y-%m-%dT%H%M%S.%fZ}-{uuid4().hex[:8]}"
+    stamp = datetime.now(timezone.utc).strftime(AUDIT_RUN_TIMESTAMP_FORMAT)
+    run_name = f"{stamp}-{uuid4().hex[:8]}"
     out = {
         "repo": repo,
         "graph": graph_facts(root),
         "mcpeval": mcpeval_facts(),
-        "codex": codex_facts(),
         "agent_sessions": agent_sessions_facts(),
         "gh": {"installed": bool(shutil.which("gh"))},
         "stack": stack_facts(root),
