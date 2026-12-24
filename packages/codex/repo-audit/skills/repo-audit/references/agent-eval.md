@@ -29,17 +29,7 @@ Rules:
 - Report readiness (0-100), standard name, area scores, manifest gate result, and lost checks.
 
 ## Other agentic projects
-Order: repo's own eval suite -> framework harness (e.g., `claude plugin eval`, SDK eval runner) -> small scripted scenario set against real entry point. State harness used; if unrunnable, score by inspection ("by inspection, not measured").
-
-Set `plugin_dir` to the plugin directory and use the verified Stage 0 `audit_run_dir` for the private eval output.
-
-```sh
-claude plugin eval "$plugin_dir" --no-publish \
-  --output-dir "$audit_run_dir/plugin-eval" \
-  --report "$audit_run_dir/plugin-eval/report.html"
-```
-
-For cases that need gated tools, pass the operator's grants through `--allow-tools`. The `audit-output-path` case needs `--allow-tools Bash Write` to run preflight and create the audit artifacts. If the required grants or private output options are unavailable, score by inspection.
+Use the project's eval suite, then an available evaluation runner, then a small scenario set against the real entry point. Name the runner used. Store outputs in the verified Stage 0 `audit_run_dir` and use only tools the operator has granted. If private output or required grants are unavailable, score by inspection ("by inspection, not measured").
 
 Always inspect: tool descriptions/schemas (typed, described params, safety hints); error honesty (cause + retryability); context cost (catalog/response size, pagination); prompt/instruction hygiene & output injection exposure; multi-step determinism and recoverability.
 

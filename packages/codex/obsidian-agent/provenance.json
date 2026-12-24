@@ -6,8 +6,12 @@
     ".codex-plugin",
     "skills"
   ],
+  "excluded": [
+    "skills/session-to-note"
+  ],
+  "exclusion_reason": "Session to Note reads Claude Code transcripts and belongs in the Claude package.",
   "integrity": {
     "algorithm": "sha256",
-    "tree": "b2195338959b052c3a69b3ffd28dd77320873f8f1de4d77cd6d918706efced4f"
+    "tree": "9dec4129fd8b16e5844dec3159d23a53d8a4e3cbf1f5187e0e565c0f2632896a"
   }
 }

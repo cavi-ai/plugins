@@ -39,4 +39,4 @@ Record promise source, actual `file:line`, and who is blocked. Link partial-deli
 }
 ```
 
-Rules: no duplicates of gaps; respect repo principles/constraints (spec, `AGENTS.md`, `CLAUDE.md`); no speculative platform rewrites/multi-tenancy unless promised. Gaps feed Delivery phase; `Now`/`Next` feed Features phase after Structure; `Later` stays in report only unless requested.
+Rules: no duplicates of gaps; respect repo principles, specs, and applicable instructions; no speculative platform rewrites/multi-tenancy unless promised. Gaps feed Delivery phase; `Now`/`Next` feed Features phase after Structure; `Later` stays in report only unless requested.

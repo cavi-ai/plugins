@@ -30,32 +30,16 @@ Every subagent prompt repeats Turn-1 MCP `code-review-graph` query-first, symbol
 ## Runtime precheck & before first slice
 
 Before creating branches, initializing `.specs/`, or spawning agents, verify:
-- `spec_cli.py` is available (or, when explicitly using Claude Code's optional adapter, `Workflow` lists `repo-audit:audit-execute`),
+- `spec_cli.py` is available,
 - repo is reachable from execution agents,
-- chosen reviewer is callable (for `codex`: `agent-sessions partner show <pair>` is connected; `references/models.md`),
+- the selected reviewer is callable through its review interface (`references/models.md`),
 - any desired brainstorming/plan-review skill is installed.
 
 If anything required is missing, stop and report options; never silently substitute routes or models. Before slice 1: confirm intake answers, clean worktree/branch, slice spec + merged deps, narrow `testCmd` (never full suite), and update graph once if stale.
 
-## Optional Claude Code adapter (`audit-execute`)
-
-`Workflow({name: "repo-audit:audit-execute", args})` (`workflows/audit-execute.js`) resolves host-neutral tiers via `CLAUDE_TIER_MODEL`:
-
-| Phase | Tier | Gate |
-| --- | --- | --- |
-| Estimate | none | Returns chain cost; spawns nothing until `approvedChain` covers it |
-| Plan | `deep` | Brainstorm first, then tasks (files, tier, check); every brainstorm item maps to a task + test |
-| Validate | `adversarial` | Attacks plan for any future review issue; `approve` or `revise` (2 rounds -> user) |
-| Pilot | 1 worker | Task 1 only; reports tools, permission denials, plan gaps, check exit status |
-| Build | workers | Sequential, plan order; max 8 plan tasks, 4 per kick-back (else split slice) |
-| Verify | `deep` | Format, lint, slice tests once (exit read from logs); diff inside scope |
-| Review | chosen | One pass; ships only with zero open findings |
-| Deliver | `deep` | Commit; open PR if auto-PR, else stop with branch + summary |
-
 ## Command & input validation
 - **Git refs (`branch`/`baseBranch`):** non-empty, no leading `-`, no whitespace/control chars, no `..`, no `~ ^ : ? * [ \`.
 - **POSIX quoting:** single-quote every interpolated path, ref, log path, pair id, and timeout.
-- **Codex reviewer:** `codexPair` matches `/^[A-Za-z0-9][A-Za-z0-9._:-]*$/`; `codexTimeout` positive safe int (default `900`); `--prompt-file` payload <= **64 KiB** (65,536 UTF-8 bytes).
 
 ## Cost, front-loaded design & kick-backs
 - **Chain cost:** `max(400000, 3 x buildCap)` tokens (`buildCap` default `200000`). Show chain cost next to slice value at `Estimate` and wait for explicit `approvedChain`. Halt at 2x approved chain (commit green work, report).

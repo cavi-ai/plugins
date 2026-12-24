@@ -20,7 +20,12 @@ export const CODEX_PACKAGES = {
     excluded: ["scripts/mlx-agent-mcp", "src/mlx_agent/mcp_server.py"],
     exclusionReason: "Codex skills use the packaged CLI entrypoint; MCP transport artifacts are not required or distributed by this catalog."
   },
-  "obsidian-agent": { sourcePath: ".", included: [".codex-plugin", "skills"] },
+  "obsidian-agent": {
+    sourcePath: ".",
+    included: [".codex-plugin", "skills"],
+    excluded: ["skills/session-to-note"],
+    exclusionReason: "Session to Note reads Claude Code transcripts and belongs in the Claude package."
+  },
   "agent-sessions": { sourcePath: ".", included: [".codex-plugin", "skills"] },
   "repo-audit": { sourcePath: ".", included: [".codex-plugin", "skills"] }
 };
