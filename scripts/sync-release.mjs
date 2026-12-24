@@ -19,8 +19,8 @@ async function writeJson(file, value) {
 async function copyTree(source, target, relative, excluded) {
   const entry = await lstat(source);
   if (entry.isSymbolicLink()) throw new Error(`source symlink rejected: ${relative}`);
+  if (excluded.has(relative)) return;
   if (entry.isFile()) {
-    if (excluded.has(relative)) return;
     await mkdir(path.dirname(target), { recursive: true });
     await copyFile(source, target);
     return;

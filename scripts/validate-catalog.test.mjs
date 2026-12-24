@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { MARKETPLACE, claudeSource, discoveryInstallCommand, validateCatalog } from "./validate-catalog.mjs";
+import { CODEX_PACKAGES, MARKETPLACE, claudeSource, discoveryInstallCommand, validateCatalog } from "./validate-catalog.mjs";
 
 const hosts = ["claude", "codex", "agy", "opencode", "openclaw", "hermes", "agentskills"];
 const inventories = {
@@ -60,7 +60,15 @@ async function createFixturePackage(root, name) {
     await writeFile(path.join(packageRoot, "requirements-lab.txt"), "fixture==1\n");
     await writeFile(path.join(packageRoot, "requirements-lab-inference.txt"), "fixture==1\n");
   }
-  await writeFile(path.join(packageRoot, "provenance.json"), JSON.stringify({ repository: `cavi-ai/${name}`, source_commit: sourceCommits[name], source_path: name === "mlx-agent" ? "providers/codex" : ".", included: includedRoots[name], ...(name === "mlx-agent" ? { excluded: ["scripts/mlx-agent-mcp", "src/mlx_agent/mcp_server.py"], exclusion_reason: "Codex skills use the packaged CLI entrypoint; MCP transport artifacts are not required or distributed by this catalog." } : {}), integrity: { algorithm: "sha256", tree: await fixtureTreeHash(packageRoot) } }));
+  const { excluded, exclusionReason } = CODEX_PACKAGES[name];
+  await writeFile(path.join(packageRoot, "provenance.json"), JSON.stringify({
+    repository: `cavi-ai/${name}`,
+    source_commit: sourceCommits[name],
+    source_path: name === "mlx-agent" ? "providers/codex" : ".",
+    included: includedRoots[name],
+    ...(excluded ? { excluded, exclusion_reason: exclusionReason } : {}),
+    integrity: { algorithm: "sha256", tree: await fixtureTreeHash(packageRoot) },
+  }));
 }
 
 async function fixture({ catalog, claude = [], codex = [], agy = [], opencode = [], openclaw = [], hermes = [] }) {

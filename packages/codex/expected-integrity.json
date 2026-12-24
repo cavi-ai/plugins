@@ -19,7 +19,7 @@
     "repository": "cavi-ai/obsidian-agent",
     "source_commit": "e1e0d4aa5622a4714056535ef797c8b1fcae058e",
     "source_path": ".",
-    "tree": "b2195338959b052c3a69b3ffd28dd77320873f8f1de4d77cd6d918706efced4f",
+    "tree": "9dec4129fd8b16e5844dec3159d23a53d8a4e3cbf1f5187e0e565c0f2632896a",
     "skills": [
       "build-retrospective",
       "cloud-reply",
@@ -38,7 +38,6 @@
       "outline-to-draft",
       "plan-to-spec",
       "research-workbench",
-      "session-to-note",
       "source-digest",
       "summarize-and-link",
       "task-harvester",
@@ -61,9 +60,9 @@
   },
   "repo-audit": {
     "repository": "cavi-ai/repo-audit",
-    "source_commit": "d1cd0e33ed33c0dd4fdd1d73c504fe256525fc4f",
+    "source_commit": "c335f766ec1cc5ff69f391fba5956be896ff7dd4",
     "source_path": ".",
-    "tree": "7310bba2510275122c20e73d9011a5ff34cec92b8e515333a452cefc678eaa94",
+    "tree": "cf6a7b873d6a78e440cb3778854369800e5fc22d4ca4ae4dcc13a7e56cf4c6d0",
     "skills": [
       "repo-audit"
     ]

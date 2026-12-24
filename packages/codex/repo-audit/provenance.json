@@ -1,6 +1,6 @@
 {
   "repository": "cavi-ai/repo-audit",
-  "source_commit": "d1cd0e33ed33c0dd4fdd1d73c504fe256525fc4f",
+  "source_commit": "c335f766ec1cc5ff69f391fba5956be896ff7dd4",
   "source_path": ".",
   "included": [
     ".codex-plugin",
@@ -8,6 +8,6 @@
   ],
   "integrity": {
     "algorithm": "sha256",
-    "tree": "7310bba2510275122c20e73d9011a5ff34cec92b8e515333a452cefc678eaa94"
+    "tree": "cf6a7b873d6a78e440cb3778854369800e5fc22d4ca4ae4dcc13a7e56cf4c6d0"
   }
 }

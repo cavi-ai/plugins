@@ -310,7 +310,7 @@ def agentic_hints(root):
                     m = []
                 if m:
                     hints.append({"file": rel_file(f), "matches": m})
-        for f in ("mcp-eval.manifest.json", ".mcp.json", ".claude-plugin", ".codex-plugin", "SKILL.md"):
+        for f in ("mcp-eval.manifest.json", "mcp.json", ".mcp.json", ".codex-plugin", "SKILL.md"):
             if os.path.exists(os.path.join(d, f)):
                 hints.append({"file": rel_file(f), "matches": ["present"]})
     return {"hints": hints, "note": "hints only; confirm the surface in code before scoring"}
