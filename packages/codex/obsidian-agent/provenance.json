@@ -1,6 +1,6 @@
 {
   "repository": "cavi-ai/obsidian-agent",
-  "source_commit": "e1e0d4aa5622a4714056535ef797c8b1fcae058e",
+  "source_commit": "bf29984715a899fbbd2d246126e61f8d904a0f06",
   "source_path": ".",
   "included": [
     ".codex-plugin",
@@ -12,6 +12,6 @@
   "exclusion_reason": "Session to Note reads Claude Code transcripts and belongs in the Claude package.",
   "integrity": {
     "algorithm": "sha256",
-    "tree": "9dec4129fd8b16e5844dec3159d23a53d8a4e3cbf1f5187e0e565c0f2632896a"
+    "tree": "94b790feeb7e87311982b42da98aaacbaefbd319247bfc1bb24810a9dbc34474"
   }
 }

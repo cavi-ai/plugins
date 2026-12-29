@@ -23,8 +23,8 @@
       "source": {
         "source": "github",
         "repo": "cavi-ai/obsidian-agent",
-        "ref": "v0.4.0",
-        "sha": "e1e0d4aa5622a4714056535ef797c8b1fcae058e"
+        "ref": "v0.4.1",
+        "sha": "bf29984715a899fbbd2d246126e61f8d904a0f06"
       },
       "description": "Portable Obsidian vault workflows powered by the official Obsidian CLI."
     },
