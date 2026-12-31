@@ -60,9 +60,9 @@
   },
   "repo-audit": {
     "repository": "cavi-ai/repo-audit",
-    "source_commit": "79b0a93b03237162c55436450b28eb6de4e0a27e",
+    "source_commit": "0202c66ab677a072e6e2f06ffcd9c669c6035a30",
     "source_path": ".",
-    "tree": "123dc21b49378bbcd567e9eb5306c0f817e1a7288ba1e709e6c664e84640a52a",
+    "tree": "2aad26dcc74d2bae289ce5145abd0ac194d343968cac9a91184332b71c40d3a2",
     "skills": [
       "repo-audit"
     ]

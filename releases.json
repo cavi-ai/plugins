@@ -10,5 +10,9 @@
   "agent-sessions": {
     "tag": "v0.3.0",
     "commit": "7d2fe18889bb0409acf3129dd2d833534b1fed33"
+  },
+  "repo-audit": {
+    "tag": "v0.7.0",
+    "commit": "0202c66ab677a072e6e2f06ffcd9c669c6035a30"
   }
 }

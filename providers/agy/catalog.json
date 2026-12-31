@@ -16,7 +16,7 @@
       "repository": "cavi-ai/repo-audit",
       "package": ".",
       "install": {
-        "command": "git clone --no-checkout https://github.com/cavi-ai/repo-audit.git && git -C repo-audit checkout --detach 79b0a93b03237162c55436450b28eb6de4e0a27e && agy plugin install ./repo-audit"
+        "command": "git clone --branch v0.7.0 --depth 1 https://github.com/cavi-ai/repo-audit.git && agy plugin install ./repo-audit"
       }
     },
     {
