@@ -27,7 +27,7 @@
                    "candidates": [{"...": "see architecture.md, each with task contract"}]},
   "product": {"gaps": [{"...": "see features.md"}],
               "features": [{"...": "see features.md"}]},
-  "agent": {"surface": "MCP server (src/server.rs)", "harness": "mcpeval 0.6.0",
+  "agent": {"surface": "MCP server (src/server.rs)", "harness": "mcpeval <version>",
             "standard": "mcpeval-standard/2", "readiness": 91, "gate": "25/25",
             "areas": [{"name": "protocol", "score": 100}], "score": 8.4,
             "basis": "measured", "notes": ["..."]},

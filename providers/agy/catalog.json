@@ -10,6 +10,22 @@
       "install": {
         "command": "git clone --branch v0.17.0 --depth 1 https://github.com/cavi-ai/mlx-agent.git && agy plugin install ./mlx-agent/providers/agy"
       }
+    },
+    {
+      "name": "repo-audit",
+      "repository": "cavi-ai/repo-audit",
+      "package": ".",
+      "install": {
+        "command": "git clone https://github.com/cavi-ai/repo-audit.git && agy plugin install ./repo-audit"
+      }
+    },
+    {
+      "name": "spec-workflow",
+      "repository": "cavi-ai/spec-workflow",
+      "package": ".",
+      "install": {
+        "command": "git clone https://github.com/cavi-ai/spec-workflow.git && agy plugin install ./spec-workflow"
+      }
     }
   ]
 }

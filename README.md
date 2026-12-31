@@ -11,13 +11,14 @@
 | [`agent-sessions`](https://github.com/cavi-ai/agent-sessions) — coordinate focused workers and queued handoffs | ✓ | ✓ | — | — | — | — | — |
 | [`secure-agent`](https://github.com/cavi-ai/secure-agent) — connect Claude activity and guard hooks | ✓ | — | — | — | — | — | — |
 | [`loop-killer`](https://github.com/cavi-ai/loop-killer) — end stop-hook re-prompt loops by clearing the active goal | ✓ | — | — | — | — | — | — |
-| [`repo-audit`](https://github.com/cavi-ai/repo-audit) — graph-first project audit, score, and roadmap | ✓ | ✓ | — | — | — | — | ✓ |
+| [`repo-audit`](https://github.com/cavi-ai/repo-audit) — graph-first project audit, score, and roadmap | ✓ | ✓ | ✓ | — | — | — | ✓ |
+| [`spec-workflow`](https://github.com/cavi-ai/spec-workflow) — repo-local feature specs, parallel lanes, and quality gates | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 The machine-readable source of truth is [`catalog.json`](catalog.json). Claude and Codex consume native marketplace projections. Agy, OpenCode, OpenClaw, and Hermes use the discovery records under `providers/`, which link to each source repository's tested installer; those files do not claim a native marketplace protocol. Portable AgentSkills packages remain available from each plugin repository.
 
 ## Releases
 
-[`releases.json`](releases.json) pins each released plugin to one tag and commit, and every host installs that release: root-source Claude entries carry the tag as `ref` and commit as `sha`; the Secure Agent subdirectory uses its pinned commit. Discovery commands clone the tag, and Codex packages are copied from their source. `loop-killer` has no release yet, so its Claude source follows the default branch. Agent Sessions, Secure Agent, and repo-audit use the exact source revisions in `catalog.json` until a release is pinned.
+[`releases.json`](releases.json) pins each released plugin to one tag and commit, and every host installs that release: root-source Claude entries carry the tag as `ref` and commit as `sha`; the Secure Agent subdirectory uses its pinned commit. Discovery commands clone the tag, and Codex packages are copied from their source. `loop-killer` has no release yet, so its Claude source follows the default branch. Agent Sessions, Secure Agent, repo-audit, and spec-workflow use the exact source revisions in `catalog.json` until a release is pinned.
 
 A plugin's release workflow sends a `cavi-oss-release` dispatch. [Sync plugin release](.github/workflows/sync-plugin-release.yml) checks out the tag, confirms it resolves to the released commit, points every host at it with `scripts/sync-release.mjs`, runs the catalog gate, opens a pull request and merges it. A sync branch left open is merged on the next run for that release. The same workflow runs by hand from the Actions tab with a plugin name and tag. Locally:
 

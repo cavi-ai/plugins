@@ -221,7 +221,8 @@ def scan_github(scan, lines):
         defaults = {**workflow_defaults, **mapping(mapping(job.get("defaults", EMPTY).body).get("run", EMPTY).body)}
         job_context = (workflow_context, runner.signature(), matrix.signature(),
                        *(job.get(key, EMPTY).signature() for key in ("env", "if", "container", "services", "needs")))
-        job_report = {"name": name, "line": job_field.line, "runs_on": scalar(runner.value) or None, "runs": []}
+        job_report = {"name": name, "line": job_field.line, "runs_on": scalar(runner.value) or None,
+                      "runs": []}
         scan["jobs"].append(job_report)
         caches = []
         previous_steps = []

@@ -18,6 +18,14 @@
       "install": {
         "command": "git clone --branch v0.4.1 --depth 1 https://github.com/cavi-ai/obsidian-agent.git && node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run"
       }
+    },
+    {
+      "name": "spec-workflow",
+      "repository": "cavi-ai/spec-workflow",
+      "package": "providers/opencode",
+      "install": {
+        "command": "git clone https://github.com/cavi-ai/spec-workflow.git && python3 spec-workflow/scripts/install.py --host opencode --scope user"
+      }
     }
   ]
 }
