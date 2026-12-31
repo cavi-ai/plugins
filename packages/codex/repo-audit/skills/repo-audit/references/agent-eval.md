@@ -10,7 +10,7 @@ For an already-built server, check the installed `mcpeval` against the npm `late
 ```sh
 python3 "$skill_dir/scripts/preflight.py" --mcpeval
 ```
-If `installed` is false or `update_available` is true, stop and ask user approval to install or update (`npm install --global @cavi-ai/mcp-eval@latest`, `cargo install mcpeval --locked`, or `brew install cavi-ai/tap/mcpeval`). Run the evaluation when `ok` is true. Record `active.version` in `audit.json` and report any `stale_copies`.
+If `installed` is false or `update_available` is true, stop and ask user approval to install or update (`npm install --global @cavi-ai/mcp-eval@latest`, `cargo install mcpeval --locked`, or `brew install cavi-ai/tap/mcpeval`). If the registry lookup fails, rerun preflight before scoring. Run the evaluation when `ok` is true. Record `active.version` in `audit.json` and report any `stale_copies`.
 
 Use the absolute `audit_run_dir` from the verified Stage 0 preflight for both outputs.
 ```sh

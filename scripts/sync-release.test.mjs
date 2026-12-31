@@ -132,7 +132,15 @@ test("refreshes an unreleased source revision without changing release pins", as
   assert.equal((await readJson(root, "catalog.json")).plugins.find((p) => p.name === "repo-audit").revision, commit);
   assert.deepEqual((await readJson(root, ".claude-plugin/marketplace.json")).plugins.find((p) => p.name === "repo-audit").source, { source: "github", repo: "cavi-ai/repo-audit", sha: commit });
   assert.equal((await readJson(root, "packages/codex/expected-integrity.json"))["repo-audit"].source_commit, commit);
+  const discoveryPath = "providers/agy/catalog.json";
+  const discovery = await readJson(root, discoveryPath);
+  const agy = discovery.plugins.find((p) => p.name === "repo-audit");
+  assert.equal(agy.install.command, `git clone --no-checkout https://github.com/cavi-ai/repo-audit.git && git -C repo-audit checkout --detach ${commit} && agy plugin install ./repo-audit`);
   assert.deepEqual(await validateCatalog(root), []);
+
+  agy.install.command = "git clone https://github.com/cavi-ai/repo-audit.git && agy plugin install ./repo-audit";
+  await writeFile(path.join(root, discoveryPath), JSON.stringify(discovery));
+  assert.deepEqual(await validateCatalog(root), ["agy install command mismatch: repo-audit"]);
 });
 
 test("rejects source revision and git-subdirectory drift", async () => {

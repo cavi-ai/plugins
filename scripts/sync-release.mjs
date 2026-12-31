@@ -79,7 +79,7 @@ export async function syncRelease({ root, name, source, tag, commit, revisionOnl
     discovery[host] = await readJson(path.join(root, `providers/${host}/catalog.json`));
     for (const entry of discovery[host].plugins) {
       if (entry.name !== name) continue;
-      entry.install = { ...entry.install, command: discoveryInstallCommand(host, name, release) };
+      entry.install = { ...entry.install, command: discoveryInstallCommand(host, name, release, canonical) };
       hosts.push(host);
     }
   }

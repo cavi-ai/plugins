@@ -16,7 +16,7 @@
       "repository": "cavi-ai/repo-audit",
       "package": ".",
       "install": {
-        "command": "git clone https://github.com/cavi-ai/repo-audit.git && agy plugin install ./repo-audit"
+        "command": "git clone --no-checkout https://github.com/cavi-ai/repo-audit.git && git -C repo-audit checkout --detach 79b0a93b03237162c55436450b28eb6de4e0a27e && agy plugin install ./repo-audit"
       }
     },
     {
@@ -24,7 +24,7 @@
       "repository": "cavi-ai/spec-workflow",
       "package": ".",
       "install": {
-        "command": "git clone https://github.com/cavi-ai/spec-workflow.git && agy plugin install ./spec-workflow"
+        "command": "git clone --no-checkout https://github.com/cavi-ai/spec-workflow.git && git -C spec-workflow checkout --detach b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc && agy plugin install ./spec-workflow"
       }
     }
   ]

@@ -119,7 +119,7 @@
       "repository": "cavi-ai/repo-audit",
       "license": "MIT",
       "summary": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10.",
-      "revision": "c8b0307140dab398d76ce2802ec89eb4bebff3e8",
+      "revision": "79b0a93b03237162c55436450b28eb6de4e0a27e",
       "hosts": [
         "claude",
         "codex",
@@ -146,7 +146,7 @@
       "repository": "cavi-ai/spec-workflow",
       "license": "MIT",
       "summary": "Turn an analysis into repo-local feature specs, parallel execution lanes, and quality gates.",
-      "revision": "842d2d069355347498b168539db58367e5652c2d",
+      "revision": "b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc",
       "hosts": [
         "claude",
         "codex",

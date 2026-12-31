@@ -127,7 +127,7 @@ def evaluate_github_checks(
                 skipped += 1
             else:
                 passed += 1
-            first_pass_url = first_pass_url or url
+                first_pass_url = first_pass_url or url
         else:
             label = conclusion or "unknown"
             failing.append(f"{name} ({label})")
@@ -157,9 +157,9 @@ def evaluate_github_checks(
         overall = "pending"
         reason = "Pending CI checks: " + ", ".join(pending)
         ref = first_pending_url or first_pass_url
-    elif total == 0 and require_checks:
+    elif not passed and require_checks:
         overall = "pending"
-        reason = "no CI checks reported for HEAD yet"
+        reason = "no CI checks passed for HEAD" if total else "no CI checks reported for HEAD yet"
         ref = None
     else:
         overall = "passed"

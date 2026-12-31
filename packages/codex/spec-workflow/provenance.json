@@ -1,6 +1,6 @@
 {
   "repository": "cavi-ai/spec-workflow",
-  "source_commit": "842d2d069355347498b168539db58367e5652c2d",
+  "source_commit": "b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc",
   "source_path": ".",
   "included": [
     ".codex-plugin",
@@ -12,6 +12,6 @@
   ],
   "integrity": {
     "algorithm": "sha256",
-    "tree": "bdb923107a17a27497704c24e875f7d080804f14e3bb8b2b52c4e199fab46ad0"
+    "tree": "00c4d571669050631aaf48ca4ecf4885f0b6f2696a8716ec4f44724a03b8a563"
   }
 }

@@ -53,11 +53,13 @@ const DISCOVERY_INSTALLS = {
 };
 export const DISCOVERY_HOSTS = Object.keys(DISCOVERY_INSTALLS);
 
-export function discoveryInstallCommand(host, name, release) {
+export function discoveryInstallCommand(host, name, release, canonical) {
   const install = DISCOVERY_INSTALLS[host]?.[name];
   if (!install) return undefined;
-  const clone = release ? `git clone --branch ${release.tag} --depth 1` : "git clone";
-  return `${clone} https://github.com/cavi-ai/${name}.git && ${install}`;
+  const repository = `https://github.com/cavi-ai/${name}.git`;
+  if (release) return `git clone --branch ${release.tag} --depth 1 ${repository} && ${install}`;
+  if (canonical?.revision) return `git clone --no-checkout ${repository} && git -C ${name} checkout --detach ${canonical.revision} && ${install}`;
+  return `git clone ${repository} && ${install}`;
 }
 
 export function claudeSource(name, release, canonical) {
@@ -357,13 +359,13 @@ export async function validateCatalog(root = process.cwd()) {
     const projected = new Set();
     for (const raw of projection.plugins) {
       const entry = projectionIdentity(raw);
+      const canonical = byName.get(entry.name);
       if (DISCOVERY_HOSTS.includes(host) && (typeof raw?.install?.command !== "string" || !raw.install.command.trim())) {
         errors.push(`${host} install command missing: ${entry.name}`);
       }
-      if (DISCOVERY_HOSTS.includes(host) && discoveryInstallCommand(host, entry.name, releases?.[entry.name]) !== raw?.install?.command) errors.push(`${host} install command mismatch: ${entry.name}`);
+      if (DISCOVERY_HOSTS.includes(host) && discoveryInstallCommand(host, entry.name, releases?.[entry.name], canonical) !== raw?.install?.command) errors.push(`${host} install command mismatch: ${entry.name}`);
       if (projected.has(entry.name)) errors.push(`${host} duplicate projection: ${entry.name}`);
       projected.add(entry.name);
-      const canonical = byName.get(entry.name);
       if (!canonical) {
         errors.push(`${host} projects unknown plugin: ${entry.name}`);
         continue;

@@ -192,8 +192,6 @@ def graph_facts(root):
 
 def latest_mcpeval_version(timeout=5):
     """Resolve the latest published mcpeval version from npm, or None when unavailable."""
-    if os.environ.get("REPO_AUDIT_SKIP_VERSION_CHECK") == "1":
-        return None
     req = urllib.request.Request(MCPEVAL_LATEST_URL, headers={"Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -208,8 +206,11 @@ def latest_mcpeval_version(timeout=5):
 
 def mcpeval_facts(latest=_UNSET):
     paths = all_on_path("mcpeval")
+    skip_version_check = latest is None or (
+        latest is _UNSET and os.environ.get("REPO_AUDIT_SKIP_VERSION_CHECK") == "1"
+    )
     if latest is _UNSET:
-        latest = latest_mcpeval_version() if paths else None
+        latest = latest_mcpeval_version() if paths and not skip_version_check else None
     if not paths:
         return {
             "installed": False,
@@ -225,7 +226,7 @@ def mcpeval_facts(latest=_UNSET):
     first = version_tuple(copies[0]["version"])
     latest_tuple = version_tuple(latest)
     update_available = (first < latest_tuple) if (latest_tuple and first) else None
-    ok = bool(first) and (update_available is not True)
+    ok = bool(first) and (skip_version_check or update_available is False)
     floor = latest_tuple or first
     stale_copies = []
     for copy in copies[1:]:

@@ -16,7 +16,7 @@
       "repository": "cavi-ai/spec-workflow",
       "package": "providers/openclaw",
       "install": {
-        "command": "git clone https://github.com/cavi-ai/spec-workflow.git && python3 spec-workflow/scripts/install.py --host openclaw --scope user"
+        "command": "git clone --no-checkout https://github.com/cavi-ai/spec-workflow.git && git -C spec-workflow checkout --detach b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc && python3 spec-workflow/scripts/install.py --host openclaw --scope user"
       }
     }
   ]
