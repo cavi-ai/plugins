@@ -57,7 +57,11 @@ export function discoveryInstallCommand(host, name, release, canonical) {
   const install = DISCOVERY_INSTALLS[host]?.[name];
   if (!install) return undefined;
   const repository = `https://github.com/cavi-ai/${name}.git`;
-  if (release) return `git clone --branch ${release.tag} --depth 1 ${repository} && ${install}`;
+  if (release) {
+    const clone = `git clone --branch ${release.tag} --depth 1 ${repository}`;
+    const verify = `test "$(git -C ${name} rev-parse HEAD)" = ${release.commit}`;
+    return `${clone} && ${verify} && ${install}`;
+  }
   if (canonical?.revision) return `git clone --no-checkout ${repository} && git -C ${name} checkout --detach ${canonical.revision} && ${install}`;
   return `git clone ${repository} && ${install}`;
 }
