@@ -1,0 +1,71 @@
+# Implementation handoff — {classification} — {repo_name}
+
+_Generated: {generated_at}_
+_Route: {route}_
+
+## Label
+- `{label}`
+
+## What this is
+- Reference-only implementation handoff.
+- Read the referenced spec files in place. Do not copy their contents into this file.
+- Confirm pre-dispatch passes and the item is in the first ready wave before starting. Replan after each wave.
+- Edit only assigned `write_scope` and `recommended_test_scope` files. Keep `read_only_context` read-only and reject paths outside the repository.
+- Run the item's checks with `verify --target <item-id> -- <program> [args...]`. For commands shown with `cd`, pass `--cwd <relative-dir>` before `--` and supply the program directly. Supply a project command for any unresolved tests.
+- Confirm the checks exercised the requested behavior before `track --target <item-id> --status done`. Manual `--verified-by` entries are history only. Require current feature review, CI and stage gates before final delivery.
+
+## Metadata
+- Repo: `{repo_name}`
+- Feature: `{feature_title}`
+- Feature ID: `{feature_id}`
+- Target: `{target_id}`
+- Target kind: `{target_kind}`
+- Target title: `{target_title}`
+- Target status: `{target_status}`
+- Source analysis: `{analysis_source}`
+- Handoff directory: `{handoff_dir}`
+
+## Summary
+{summary}
+
+## Primary classification
+- `{classification}`
+
+## Secondary signals
+- {secondary_signals}
+
+## Execution & lane scope
+- Execution mode: `{execution_mode}`
+
+### Depends on
+{depends_on}
+
+### Write scope
+{write_scope}
+
+### Read-only context
+{read_only_context}
+
+### Covering tests (recommended_test_scope)
+{covering_tests}
+
+### Tests requiring a project command
+{unresolved_tests}
+
+### Preflight commands (diagnostics only)
+{preflight_commands}
+
+### Verification commands
+{verification_commands}
+
+## Primary references
+{primary_refs}
+
+## Context references
+{context_refs}
+
+## Tracker references
+{tracker_refs}
+
+## Validation references
+{validation_refs}

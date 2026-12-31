@@ -10,6 +10,14 @@
       "install": {
         "command": "git clone --branch v0.17.0 --depth 1 https://github.com/cavi-ai/mlx-agent.git && python3 mlx-agent/scripts/mlx-agent install hermes --scope user --dry-run --json"
       }
+    },
+    {
+      "name": "spec-workflow",
+      "repository": "cavi-ai/spec-workflow",
+      "package": "providers/hermes",
+      "install": {
+        "command": "git clone --no-checkout https://github.com/cavi-ai/spec-workflow.git && git -C spec-workflow checkout --detach b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc && python3 spec-workflow/scripts/install.py --host hermes --scope user"
+      }
     }
   ]
 }

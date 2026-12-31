@@ -8,7 +8,7 @@ export const HOSTS = ["claude", "codex", "agy", "opencode", "openclaw", "hermes"
 // Marketplace identity: what users type after @ in `plugin install <name>@<marketplace>`.
 export const MARKETPLACE = "cavi-ai";
 // Every plugin the catalog may list. REQUIRED is the subset that must be present and ships a pinned Codex package.
-export const CANONICAL = ["mlx-agent", "obsidian-agent", "loop-killer", "agent-sessions", "secure-agent", "repo-audit"];
+export const CANONICAL = ["mlx-agent", "obsidian-agent", "loop-killer", "agent-sessions", "secure-agent", "repo-audit", "spec-workflow"];
 const REQUIRED = ["mlx-agent", "obsidian-agent"];
 // releases.json pins a released plugin to one tag and commit; every host projection of that plugin installs it.
 export const RELEASES = "releases.json";
@@ -27,31 +27,39 @@ export const CODEX_PACKAGES = {
     exclusionReason: "Session to Note reads Claude Code transcripts and belongs in the Claude package."
   },
   "agent-sessions": { sourcePath: ".", included: [".codex-plugin", "skills"] },
-  "repo-audit": { sourcePath: ".", included: [".codex-plugin", "skills"] }
+  "repo-audit": { sourcePath: ".", included: [".codex-plugin", "skills"] },
+  "spec-workflow": { sourcePath: ".", included: [".codex-plugin", "assets", "plugin.json", "references", "scripts", "skills"] }
 };
 // The install step each discovery host runs inside a fresh clone of the plugin repository.
 const DISCOVERY_INSTALLS = {
   agy: {
-    "mlx-agent": "agy plugin install ./mlx-agent/providers/agy"
+    "mlx-agent": "agy plugin install ./mlx-agent/providers/agy",
+    "repo-audit": "agy plugin install ./repo-audit",
+    "spec-workflow": "agy plugin install ./spec-workflow"
   },
   opencode: {
     "mlx-agent": "python3 mlx-agent/scripts/mlx-agent install opencode --scope user --dry-run --json",
-    "obsidian-agent": "node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run"
+    "obsidian-agent": "node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run",
+    "spec-workflow": "python3 spec-workflow/scripts/install.py --host opencode --scope user"
   },
   openclaw: {
-    "mlx-agent": "python3 mlx-agent/scripts/mlx-agent install openclaw --scope user --dry-run --json"
+    "mlx-agent": "python3 mlx-agent/scripts/mlx-agent install openclaw --scope user --dry-run --json",
+    "spec-workflow": "python3 spec-workflow/scripts/install.py --host openclaw --scope user"
   },
   hermes: {
-    "mlx-agent": "python3 mlx-agent/scripts/mlx-agent install hermes --scope user --dry-run --json"
+    "mlx-agent": "python3 mlx-agent/scripts/mlx-agent install hermes --scope user --dry-run --json",
+    "spec-workflow": "python3 spec-workflow/scripts/install.py --host hermes --scope user"
   }
 };
 export const DISCOVERY_HOSTS = Object.keys(DISCOVERY_INSTALLS);
 
-export function discoveryInstallCommand(host, name, release) {
+export function discoveryInstallCommand(host, name, release, canonical) {
   const install = DISCOVERY_INSTALLS[host]?.[name];
   if (!install) return undefined;
-  const clone = release ? `git clone --branch ${release.tag} --depth 1` : "git clone";
-  return `${clone} https://github.com/cavi-ai/${name}.git && ${install}`;
+  const repository = `https://github.com/cavi-ai/${name}.git`;
+  if (release) return `git clone --branch ${release.tag} --depth 1 ${repository} && ${install}`;
+  if (canonical?.revision) return `git clone --no-checkout ${repository} && git -C ${name} checkout --detach ${canonical.revision} && ${install}`;
+  return `git clone ${repository} && ${install}`;
 }
 
 export function claudeSource(name, release, canonical) {
@@ -135,8 +143,8 @@ function validateCanonicalSchema(schema, catalog, errors) {
     if (!plugin || typeof plugin !== "object" || Array.isArray(plugin)) { violation(location, "must be an object"); continue; }
     for (const key of unknownKeys(plugin, ["name", "repository", "license", "summary", "hosts", "packages", "revision"])) errors.push(`catalog plugin ${plugin?.name} unknown property: ${key}`);
     for (const key of ["name", "repository", "license", "summary", "hosts", "packages"]) if (!Object.hasOwn(plugin, key)) violation(`${location}.${key}`, "is required");
-    if (Object.hasOwn(plugin, "revision") && (! ["agent-sessions", "secure-agent", "repo-audit"].includes(plugin.name) || !/^[0-9a-f]{40}$/.test(plugin.revision))) violation(`${location}.revision`, "must be a full lowercase SHA for a revision-pinned plugin");
-    if (["agent-sessions", "secure-agent", "repo-audit"].includes(plugin.name) && !/^[0-9a-f]{40}$/.test(plugin.revision ?? "")) violation(`${location}.revision`, "is required for a revision-pinned plugin");
+    if (Object.hasOwn(plugin, "revision") && (! ["agent-sessions", "secure-agent", "repo-audit", "spec-workflow"].includes(plugin.name) || !/^[0-9a-f]{40}$/.test(plugin.revision))) violation(`${location}.revision`, "must be a full lowercase SHA for a revision-pinned plugin");
+    if (["agent-sessions", "secure-agent", "repo-audit", "spec-workflow"].includes(plugin.name) && !/^[0-9a-f]{40}$/.test(plugin.revision ?? "")) violation(`${location}.revision`, "is required for a revision-pinned plugin");
     if (Object.hasOwn(plugin, "name") && !CANONICAL.includes(plugin.name)) violation(`${location}.name`, "must be a canonical plugin name");
     if (Object.hasOwn(plugin, "repository") && (typeof plugin.repository !== "string" || !/^cavi-ai\/[a-z0-9-]+$/.test(plugin.repository))) violation(`${location}.repository`, "must match ^cavi-ai/[a-z0-9-]+$");
     for (const key of ["license", "summary"]) if (Object.hasOwn(plugin, key) && (typeof plugin[key] !== "string" || plugin[key].length < 1)) violation(`${location}.${key}`, "must be a non-empty string");
@@ -351,13 +359,13 @@ export async function validateCatalog(root = process.cwd()) {
     const projected = new Set();
     for (const raw of projection.plugins) {
       const entry = projectionIdentity(raw);
+      const canonical = byName.get(entry.name);
       if (DISCOVERY_HOSTS.includes(host) && (typeof raw?.install?.command !== "string" || !raw.install.command.trim())) {
         errors.push(`${host} install command missing: ${entry.name}`);
       }
-      if (DISCOVERY_HOSTS.includes(host) && discoveryInstallCommand(host, entry.name, releases?.[entry.name]) !== raw?.install?.command) errors.push(`${host} install command mismatch: ${entry.name}`);
+      if (DISCOVERY_HOSTS.includes(host) && discoveryInstallCommand(host, entry.name, releases?.[entry.name], canonical) !== raw?.install?.command) errors.push(`${host} install command mismatch: ${entry.name}`);
       if (projected.has(entry.name)) errors.push(`${host} duplicate projection: ${entry.name}`);
       projected.add(entry.name);
-      const canonical = byName.get(entry.name);
       if (!canonical) {
         errors.push(`${host} projects unknown plugin: ${entry.name}`);
         continue;

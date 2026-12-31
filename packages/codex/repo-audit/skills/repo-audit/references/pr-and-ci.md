@@ -1,8 +1,11 @@
 # Commits and PRs
 
 ## PR mode (asked once at intake)
-- **auto-PR:** push slice branch and open PR once local gates pass.
-- **local:** commit on slice branch and stop; report branch, diff stat, and gate results; push/PR only after user confirms.
+Use the delivery choice confirmed at intake. Multi-slice `--execute` defaults to rollup branch organization.
+
+- **rollup auto-PR.** When auto-PR is selected, push the integration branch (`audit/roadmap-<slug>`) and open one consolidated PR once local gates pass.
+- **per-slice auto-PR.** When auto-PR and separate PRs are selected, push each slice branch and open its PR once local gates pass.
+- **local.** Commit on the feature or slice branch and stop. Report the branch, diff stat, and gate results. Push and open a PR only after the user authorizes delivery.
 
 Never push to the default branch or force-push a shared branch.
 

@@ -25,6 +25,12 @@
       "source": { "source": "local", "path": "./packages/codex/repo-audit" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
       "category": "Developer Tools"
+    },
+    {
+      "name": "spec-workflow",
+      "source": { "source": "local", "path": "./packages/codex/spec-workflow" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
     }
   ]
 }

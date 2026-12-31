@@ -7,15 +7,37 @@
       "repository": "cavi-ai/mlx-agent",
       "license": "MIT",
       "summary": "Discover, verify, and wire local MLX-optimized models on Apple Silicon.",
-      "hosts": ["claude", "codex", "agy", "opencode", "openclaw", "hermes", "agentskills"],
+      "hosts": [
+        "claude",
+        "codex",
+        "agy",
+        "opencode",
+        "openclaw",
+        "hermes",
+        "agentskills"
+      ],
       "packages": {
-        "claude": { "path": "." },
-        "codex": { "path": "packages/codex/mlx-agent" },
-        "agy": { "path": "providers/agy" },
-        "opencode": { "path": "providers/opencode" },
-        "openclaw": { "path": "providers/agentskills" },
-        "hermes": { "path": "providers/agentskills" },
-        "agentskills": { "path": "providers/agentskills" }
+        "claude": {
+          "path": "."
+        },
+        "codex": {
+          "path": "packages/codex/mlx-agent"
+        },
+        "agy": {
+          "path": "providers/agy"
+        },
+        "opencode": {
+          "path": "providers/opencode"
+        },
+        "openclaw": {
+          "path": "providers/agentskills"
+        },
+        "hermes": {
+          "path": "providers/agentskills"
+        },
+        "agentskills": {
+          "path": "providers/agentskills"
+        }
       }
     },
     {
@@ -23,12 +45,25 @@
       "repository": "cavi-ai/obsidian-agent",
       "license": "MIT",
       "summary": "Run portable, safety-gated Obsidian vault workflows through the official Obsidian CLI.",
-      "hosts": ["claude", "codex", "opencode", "agentskills"],
+      "hosts": [
+        "claude",
+        "codex",
+        "opencode",
+        "agentskills"
+      ],
       "packages": {
-        "claude": { "path": "." },
-        "codex": { "path": "packages/codex/obsidian-agent" },
-        "opencode": { "path": "providers/opencode" },
-        "agentskills": { "path": "providers/agentskills" }
+        "claude": {
+          "path": "."
+        },
+        "codex": {
+          "path": "packages/codex/obsidian-agent"
+        },
+        "opencode": {
+          "path": "providers/opencode"
+        },
+        "agentskills": {
+          "path": "providers/agentskills"
+        }
       }
     },
     {
@@ -36,9 +71,13 @@
       "repository": "cavi-ai/loop-killer",
       "license": "MIT",
       "summary": "End stop-hook re-prompt loops by clearing the active goal.",
-      "hosts": ["claude"],
+      "hosts": [
+        "claude"
+      ],
       "packages": {
-        "claude": { "path": "." }
+        "claude": {
+          "path": "."
+        }
       }
     },
     {
@@ -47,10 +86,17 @@
       "license": "MIT",
       "summary": "Coordinate specialized agent workers with focused context and queued handoffs.",
       "revision": "7d2fe18889bb0409acf3129dd2d833534b1fed33",
-      "hosts": ["claude", "codex"],
+      "hosts": [
+        "claude",
+        "codex"
+      ],
       "packages": {
-        "claude": { "path": "." },
-        "codex": { "path": "packages/codex/agent-sessions" }
+        "claude": {
+          "path": "."
+        },
+        "codex": {
+          "path": "packages/codex/agent-sessions"
+        }
       }
     },
     {
@@ -59,20 +105,79 @@
       "license": "MIT",
       "summary": "Connect Claude Code activity and configured guard hooks to Secure Agent.",
       "revision": "ddb1e0e4f2d5098ab62c1cf56c0ec7bd107739d1",
-      "hosts": ["claude"],
-      "packages": { "claude": { "path": "plugin" } }
+      "hosts": [
+        "claude"
+      ],
+      "packages": {
+        "claude": {
+          "path": "plugin"
+        }
+      }
     },
     {
       "name": "repo-audit",
       "repository": "cavi-ai/repo-audit",
       "license": "MIT",
       "summary": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10.",
-      "revision": "3aa0f154246e5d64933537f6e85516331d34cc0b",
-      "hosts": ["claude", "codex", "agentskills"],
+      "revision": "79b0a93b03237162c55436450b28eb6de4e0a27e",
+      "hosts": [
+        "claude",
+        "codex",
+        "agy",
+        "agentskills"
+      ],
       "packages": {
-        "claude": { "path": "." },
-        "codex": { "path": "packages/codex/repo-audit" },
-        "agentskills": { "path": "skills/repo-audit" }
+        "claude": {
+          "path": "."
+        },
+        "codex": {
+          "path": "packages/codex/repo-audit"
+        },
+        "agy": {
+          "path": "."
+        },
+        "agentskills": {
+          "path": "skills/repo-audit"
+        }
+      }
+    },
+    {
+      "name": "spec-workflow",
+      "repository": "cavi-ai/spec-workflow",
+      "license": "MIT",
+      "summary": "Turn an analysis into repo-local feature specs, parallel execution lanes, and quality gates.",
+      "revision": "b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc",
+      "hosts": [
+        "claude",
+        "codex",
+        "agy",
+        "opencode",
+        "openclaw",
+        "hermes",
+        "agentskills"
+      ],
+      "packages": {
+        "claude": {
+          "path": "."
+        },
+        "codex": {
+          "path": "packages/codex/spec-workflow"
+        },
+        "agy": {
+          "path": "."
+        },
+        "opencode": {
+          "path": "providers/opencode"
+        },
+        "openclaw": {
+          "path": "providers/openclaw"
+        },
+        "hermes": {
+          "path": "providers/hermes"
+        },
+        "agentskills": {
+          "path": "providers/agentskills"
+        }
       }
     }
   ]

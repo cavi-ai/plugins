@@ -60,11 +60,20 @@
   },
   "repo-audit": {
     "repository": "cavi-ai/repo-audit",
-    "source_commit": "3aa0f154246e5d64933537f6e85516331d34cc0b",
+    "source_commit": "79b0a93b03237162c55436450b28eb6de4e0a27e",
     "source_path": ".",
-    "tree": "27869566878cd038397bd97667b641fb33ce7ceeb6ae6cb6a82ed6cc293e3ad2",
+    "tree": "123dc21b49378bbcd567e9eb5306c0f817e1a7288ba1e709e6c664e84640a52a",
     "skills": [
       "repo-audit"
+    ]
+  },
+  "spec-workflow": {
+    "repository": "cavi-ai/spec-workflow",
+    "source_commit": "b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc",
+    "source_path": ".",
+    "tree": "00c4d571669050631aaf48ca4ecf4885f0b6f2696a8716ec4f44724a03b8a563",
+    "skills": [
+      "spec-workflow"
     ]
   }
 }

@@ -4,14 +4,14 @@
 Project is agentic if it has an MCP server (SDK import, `tools/list`, `mcpServers` launch entry), agent SDK usage, model tool/function definitions, a plugin/skill/hook package, or an agent loop. Check graph and manifests, not just README. Record surface and path; if none, omit the `agent` dimension.
 
 ## MCP server (`mcpeval`)
-Requires `mcpeval` >= 0.6.0. Verify first:
-```sh
-mcpeval --version          # must be >= 0.6.0
-command -v -a mcpeval      # report stale copies if >1 path
-```
-If older or missing, stop and ask user approval to install (`npm install --global @cavi-ai/mcp-eval`, `cargo install mcpeval --locked`, or `brew install cavi-ai/tap/mcpeval`). Never report a score from an older binary.
+Find the launch command in the repo (`package.json` bin, `Cargo.toml` bin, README, `mcp-eval.manifest.json`). If the server is unbuilt, score by inspection and state so.
 
-Find launch command from repo (`package.json` bin, `Cargo.toml` bin, README, `mcp-eval.manifest.json`). Run against an already-built binary; if unbuilt, score by inspection and state so.
+For an already-built server, check the installed `mcpeval` against the npm `latest` tag. Set `REPO_AUDIT_SKIP_VERSION_CHECK=1` to skip the registry lookup.
+```sh
+python3 "$skill_dir/scripts/preflight.py" --mcpeval
+```
+If `installed` is false or `update_available` is true, stop and ask user approval to install or update (`npm install --global @cavi-ai/mcp-eval@latest`, `cargo install mcpeval --locked`, or `brew install cavi-ai/tap/mcpeval`). If the registry lookup fails, rerun preflight before scoring. Run the evaluation when `ok` is true. Record `active.version` in `audit.json` and report any `stale_copies`.
+
 Use the absolute `audit_run_dir` from the verified Stage 0 preflight for both outputs.
 ```sh
 mcpeval score --server <name> --format json -- <server cmd> > "$audit_run_dir/mcpeval.score.json"

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Collect verified facts about a repository and the local toolchain as JSON.
 
-Usage: preflight.py [repo-path]
+Usage: preflight.py [repo-path] | preflight.py --mcpeval
 Reads repository and toolchain facts, including the project-local `.repo-audit`
 directory and its git-exclude status. Standard library only.
 """
 import glob
+from http.client import HTTPException
 import json
 import os
 import re
@@ -14,10 +15,19 @@ import shutil
 import stat
 import subprocess
 import sys
+import urllib.request
 from datetime import datetime, timezone
 from uuid import uuid4
 
-MCPEVAL_MIN = (0, 6, 0)
+MCPEVAL_NPM_PACKAGE = "@cavi-ai/mcp-eval"
+MCPEVAL_LATEST_URL = f"https://registry.npmjs.org/{MCPEVAL_NPM_PACKAGE}/latest"
+MCPEVAL_UPDATE_CMD = f"npm install --global {MCPEVAL_NPM_PACKAGE}@latest"
+SEMVER = re.compile(
+    r"(?<![\w.+-])v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?![\w.+-])"
+)
+_UNSET = object()
 AUDIT_RUN_TIMESTAMP_FORMAT = "%Y-%m-%dT%H%M%S.%fZ"
 IGNORED_DIRS = frozenset({
     ".git",
@@ -48,8 +58,16 @@ def run(cmd, cwd=None, timeout=30):
 
 
 def version_tuple(text):
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", text or "")
-    return tuple(int(x) for x in m.groups()) if m else None
+    match = SEMVER.search(text or "")
+    if not match:
+        return None
+    major, minor, patch, prerelease = match.groups()
+    identifiers = prerelease.split(".") if prerelease else []
+    if any(part.isdigit() and part.startswith("0") and len(part) > 1 for part in identifiers):
+        return None
+    # A stable release sorts after its prereleases, and numeric identifiers sort first.
+    precedence = tuple((0, int(part)) if part.isdigit() else (1, part) for part in identifiers)
+    return (int(major), int(minor), int(patch), prerelease is None, precedence)
 
 
 def all_on_path(name):
@@ -172,18 +190,58 @@ def graph_facts(root):
     return info
 
 
-def mcpeval_facts():
+def latest_mcpeval_version(timeout=5):
+    """Resolve the latest published mcpeval version from npm, or None when unavailable."""
+    req = urllib.request.Request(MCPEVAL_LATEST_URL, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError, HTTPException):
+        return None
+    ver = data.get("version") if isinstance(data, dict) else None
+    if isinstance(ver, str) and version_tuple(ver):
+        return ver
+    return None
+
+
+def mcpeval_facts(latest=_UNSET):
     paths = all_on_path("mcpeval")
+    skip_version_check = latest is None or (
+        latest is _UNSET and os.environ.get("REPO_AUDIT_SKIP_VERSION_CHECK") == "1"
+    )
+    if latest is _UNSET:
+        latest = latest_mcpeval_version() if paths and not skip_version_check else None
     if not paths:
-        return {"installed": False, "ok": False, "min": ".".join(map(str, MCPEVAL_MIN))}
+        return {
+            "installed": False,
+            "ok": False,
+            "latest": latest,
+            "update_available": None,
+            "update_command": MCPEVAL_UPDATE_CMD,
+        }
     copies = []
     for p in paths:
         _, out, _ = run([p, "--version"])
         copies.append({"path": p, "version": out})
     first = version_tuple(copies[0]["version"])
-    return {"installed": True, "active": copies[0], "ok": bool(first and first >= MCPEVAL_MIN),
-            "min": ".".join(map(str, MCPEVAL_MIN)),
-            "stale_copies": [c for c in copies[1:] if (version_tuple(c["version"]) or (0,)) < MCPEVAL_MIN]}
+    latest_tuple = version_tuple(latest)
+    update_available = (first < latest_tuple) if (latest_tuple and first) else None
+    ok = bool(first) and (skip_version_check or update_available is False)
+    floor = latest_tuple or first
+    stale_copies = []
+    for copy in copies[1:]:
+        version = version_tuple(copy["version"])
+        if not (floor and version and version >= floor):
+            stale_copies.append(copy)
+    return {
+        "installed": True,
+        "active": copies[0],
+        "ok": ok,
+        "latest": latest,
+        "update_available": update_available,
+        "update_command": MCPEVAL_UPDATE_CMD,
+        "stale_copies": stale_copies,
+    }
 
 
 def scan_dirs(root, max_depth=2):
@@ -403,6 +461,10 @@ def previous_audit(base):
 
 
 def main():
+    if sys.argv[1:] == ["--mcpeval"]:
+        print(json.dumps(mcpeval_facts(), indent=2))
+        return 0
+
     path = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     repo = repo_facts(path)
     if not repo:
@@ -416,7 +478,6 @@ def main():
     out = {
         "repo": repo,
         "graph": graph_facts(root),
-        "mcpeval": mcpeval_facts(),
         "agent_sessions": agent_sessions_facts(),
         "gh": {"installed": bool(shutil.which("gh"))},
         "stack": stack_facts(root),

@@ -10,10 +10,13 @@ Stage 0 runs `scripts/inspect_ci.py <repo>`. Every `findings[]` row becomes an i
 - One runtime matrix stays within the versions the project claims to support. Three or more versions of the same runtime, or a cartesian product that repeats the same suite, is P1 `cicd`.
 - The same test, lint, or build command does not run on multiple jobs or runners. Duplicate work is P1 `cicd`.
 - `push` and `pull_request` do not both run the full suite unless `cancel-in-progress` is set. Uncancelled duplicate triggers are P1 `cicd`.
+- Jobs that do not depend on each other run in parallel. A `needs` chain that only orders independent work is P1 `cicd`.
 - Runtime versions are pinned. `latest`, `3.x`, and `*` are P2 `cicd`.
 
 ## Also report
 Unpinned third-party actions, jobs that rebuild artifacts another job already produced, missing path filters on docs-only repos, secrets echoed in logs, and `permissions: write-all`. Tag these `cicd`. Priority follows impact: secret leak is P0 `security`; wasted runners stay `cicd`.
+
+Assess run duration against the project's target when recorded timings are available. Recommend fixes for verified bottlenecks while preserving coverage. Treat job timeouts as execution limits and exclude them from duration findings and scoring.
 
 ## Score
 Score the `cicd` dimension from these findings. Any open P1 tagged `cicd` caps the overall score at 6.0. A 10 requires no open P0-P3 `cicd` issues.

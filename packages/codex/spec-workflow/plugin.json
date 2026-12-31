@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "spec-workflow",
+  "version": "0.7.0",
+  "description": "Create repo-local feature specs from an analysis document, plan parallel execution lanes, enforce quality gates, publish a completion note, and write a reference-only implementation handoff.",
+  "author": {
+    "name": "Sasan Sotoodehfar",
+    "url": "https://cavi-ai.xyz"
+  },
+  "homepage": "https://github.com/cavi-ai/spec-workflow",
+  "repository": "https://github.com/cavi-ai/spec-workflow",
+  "license": "MIT",
+  "keywords": [
+    "specs",
+    "planning",
+    "validation",
+    "documentation",
+    "workflow"
+  ]
+}

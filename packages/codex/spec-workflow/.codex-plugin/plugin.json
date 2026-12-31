@@ -1,0 +1,32 @@
+{
+  "name": "spec-workflow",
+  "version": "0.7.0",
+  "description": "Create repo-local feature specs from an analysis document, plan parallel execution lanes, enforce quality gates, publish a completion note, and write a reference-only implementation handoff.",
+  "author": {
+    "name": "Sasan Sotoodehfar",
+    "url": "https://cavi-ai.xyz"
+  },
+  "homepage": "https://github.com/cavi-ai/spec-workflow",
+  "repository": "https://github.com/cavi-ai/spec-workflow",
+  "license": "MIT",
+  "keywords": [
+    "specs",
+    "planning",
+    "validation",
+    "documentation",
+    "workflow"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Spec Workflow",
+    "shortDescription": "Turn an analysis into tracked, validated specs.",
+    "longDescription": "Create repo-local feature specs, plan parallel execution lanes, track status, enforce quality gates, publish a completion note, and write a reference-only implementation handoff.",
+    "developerName": "Sasan Sotoodehfar",
+    "websiteURL": "https://github.com/cavi-ai/spec-workflow",
+    "category": "Developer Tools",
+    "capabilities": [
+      "skills"
+    ],
+    "defaultPrompt": "Use spec-workflow to turn the analysis into repo-local specs, then track and validate them with the CLI."
+  }
+}

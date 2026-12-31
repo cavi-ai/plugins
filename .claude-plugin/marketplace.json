@@ -61,9 +61,18 @@
       "source": {
         "source": "github",
         "repo": "cavi-ai/repo-audit",
-        "sha": "3aa0f154246e5d64933537f6e85516331d34cc0b"
+        "sha": "79b0a93b03237162c55436450b28eb6de4e0a27e"
       },
       "description": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10."
+    },
+    {
+      "name": "spec-workflow",
+      "source": {
+        "source": "github",
+        "repo": "cavi-ai/spec-workflow",
+        "sha": "b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc"
+      },
+      "description": "Turn an analysis into repo-local feature specs, parallel execution lanes, and quality gates."
     }
   ]
 }
