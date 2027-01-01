@@ -13,18 +13,19 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from spec_workflow.git_hygiene import LOCAL_SCRATCH_DIRS  # noqa: E402
+
 TEXT_SUFFIXES = {".py", ".md", ".json", ".tmpl", ".yml", ".yaml", ".txt"}
 IGNORED_DIRS = {
     ".git",
     "__pycache__",
-    ".code-review-graph",
     ".pytest_cache",
     ".venv",
-    ".specs",
-    ".repo-audit",
-    ".tmp",
-    ".quarantine",
-    ".worktrees",
+    *LOCAL_SCRATCH_DIRS,
 }
 
 

@@ -23,7 +23,6 @@ from spec_workflow.gates import (  # noqa: E402
     _is_forbidden_git_path,
     _is_test_path,
     _parse_diff_plus_file,
-    _parse_porcelain_z,
     build_validation,
     command_ci,
     command_gate,
@@ -33,7 +32,6 @@ from spec_workflow.gates import (  # noqa: E402
 )
 from spec_workflow.graph import (  # noqa: E402
     GraphAdapter,
-    _resolve_git_base_ref,
     compute_spec_hash,
     git_head_sha,
     is_git_repo,
@@ -142,6 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--target", action="append", required=True, help="Repeat for each covered item.")
     verify.add_argument("--cwd", default=".", help="Working directory under the repository.")
     verify.add_argument("--timeout", type=int, default=600, help="Command timeout in seconds (default: 600).")
+    verify.add_argument("--from-lane", action="store_true", help="Run the lane's unambiguous verification command.")
     verify.add_argument("argv", nargs=argparse.REMAINDER, help="-- PROGRAM [ARG ...]")
 
     resume = subparsers.add_parser("resume", help="Identify work items with missing or stale verification.")
@@ -225,6 +224,10 @@ def build_parser() -> argparse.ArgumentParser:
     implement_parser.add_argument("--out")
     implement_parser.add_argument("--category", choices=IMPLEMENT_CATEGORY_VALUES)
     implement_parser.add_argument("--no-graph", action="store_true", help="Disable .code-review-graph/graph.db lookup.")
+
+    doctor_parser = subparsers.add_parser("doctor", help="Run read-only environment and repository health checks.")
+    doctor_parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    doctor_parser.add_argument("--compact", action="store_true", help="Emit minified compact doctor JSON.")
     return parser
 
 
@@ -232,6 +235,7 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     repo_root = Path(args.repo_root).expanduser().resolve()
+    compact_mode = bool(getattr(args, "compact", False))
 
     try:
         if args.command == "preview":
@@ -240,8 +244,13 @@ def main() -> int:
             print(json.dumps(result, indent=2))
             return 0 if result["ok"] else 1
         if args.command == "verify":
+            if args.from_lane and args.argv:
+                raise SystemExit("--from-lane cannot be combined with an explicit command after --.")
             argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
-            result = command_verify(repo_root, args.target, argv, args.cwd, timeout=args.timeout)
+            result = command_verify(
+                repo_root, args.target, argv, args.cwd, timeout=args.timeout,
+                from_lane=args.from_lane, lane_resolver=lanes.resolve_lane_verification_command,
+            )
             print(json.dumps(result, indent=2))
             return 0 if result["passed"] else 1
         if args.command == "resume":
@@ -291,18 +300,8 @@ def main() -> int:
             if args.compact:
                 print(json_compact_dumps(compact_list_payload(index, args.level)))
             elif args.format == "json":
-                if args.level == "all":
-                    payload: Any = {
-                        "features": index["features"],
-                        "phases": index["phases"],
-                        "specs": index["specs"],
-                    }
-                else:
-                    payload = {
-                        "feature": index["features"],
-                        "phase": index["phases"],
-                        "spec": index["specs"],
-                    }[args.level]
+                key = {"feature": "features", "phase": "phases", "spec": "specs"}.get(args.level)
+                payload = index[key] if key else {k: index[k] for k in ("features", "phases", "specs")}
                 print(json.dumps(payload, indent=2))
             else:
                 print(render_list(index, args.level))
@@ -364,15 +363,23 @@ def main() -> int:
             return 0
         if args.command == "implement":
             result = command_implement(
-                repo_root,
-                args.target,
-                out_path=args.out,
-                category_override=args.category,
-                use_graph=not args.no_graph,
+                repo_root, args.target, out_path=args.out, category_override=args.category, use_graph=not args.no_graph,
             )
             print(json.dumps(result, indent=2))
             return 0
+        if args.command == "doctor":
+            result = gates.command_doctor(repo_root)
+            if args.compact:
+                print(json_compact_dumps(render.compact_doctor_payload(result)))
+            elif args.format == "markdown":
+                print(render.format_doctor_markdown(result))
+            else:
+                print(json.dumps(result, indent=2))
+            return 0 if result["ok"] else 1
     except SystemExit as exc:
+        if compact_mode and isinstance(exc.code, str) and exc.code:
+            print(json_compact_dumps({"v": render.COMPACT_SCHEMA_VERSION, "ok": False, "error": exc.code}))
+            return 1
         raise exc
     except Exception as exc:  # pragma: no cover - defensive CLI guard
         print(str(exc), file=sys.stderr)

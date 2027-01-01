@@ -6,14 +6,17 @@ import ast
 import json
 import os
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from . import io_lock as _io_lock
+from .deps import _DependencyPlanError, blocked_reasons, resolve_execution_dependencies
+from .gates import evaluate_gate
 from .io_lock import (
     DEFAULT_MAX_CONTEXT,
     dedupe_preserve_order,
+    ensure_no_symlink_components,
     ensure_safe_path,
     load_json,
     markdown_bullets,
@@ -41,7 +44,6 @@ from .state import (
     implementation_slug,
     is_work_item,
     open_feature,
-    phase_is_effectively_done,
     relevant_validations_for_target,
     resolve_target,
     sync_state,
@@ -101,11 +103,18 @@ def _is_go_test_path(rel_path: str) -> bool:
     return Path(rel_path).name.endswith("_test.go")
 
 
+def _is_rust_integration_test_path(rel_path: str) -> bool:
+    parts = [part for part in rel_path.replace("\\", "/").split("/") if part]
+    if len(parts) < 2 or not parts[-1].endswith(".rs"):
+        return False
+    return parts[-2] == "tests" and parts[-1] not in ("mod.rs", "lib.rs", "main.rs")
+
+
 def _is_test_file_path(rel_path: str) -> bool:
     norm = rel_path.replace("\\", "/").strip()
     if not norm or _is_glob_pattern(norm):
         return False
-    if _is_js_ts_test_path(norm) or _is_py_test_path(norm) or _is_go_test_path(norm):
+    if _is_js_ts_test_path(norm) or _is_py_test_path(norm) or _is_go_test_path(norm) or _is_rust_integration_test_path(norm):
         return True
     parts = [part for part in norm.split("/") if part]
     if parts and parts[0] == "tests" and norm.endswith(".py") and not Path(norm).name.startswith("_"):
@@ -113,8 +122,12 @@ def _is_test_file_path(rel_path: str) -> bool:
     return False
 
 
+def _argv_path(part: str) -> str:
+    return "./" + part if part.startswith("-") else part
+
+
 def _shell_join(parts: list[str]) -> str:
-    return " ".join(shlex.quote("./" + part if part.startswith("-") else part) for part in parts)
+    return " ".join(shlex.quote(_argv_path(part)) for part in parts)
 
 
 def _with_cwd(rel_dir: str, cmd: str) -> str:
@@ -317,6 +330,12 @@ def fallback_covering_tests(repo_root: Path, write_scope: list[str]) -> list[str
                         _add_existing_file(target_dir / f"{stem}_test.py")
         elif suffix == ".go":
             _add_existing_file(src_parent / f"{stem}_test.go")
+        elif suffix == ".rs":
+            if stem not in ("lib", "main", "mod"):
+                cargo_root = _find_enclosing_root(repo_root, norm, ("Cargo.toml",))
+                if cargo_root is not None:
+                    for cand_name in (f"{stem}.rs", f"{stem}_test.rs", f"test_{stem}.rs"):
+                        _add_existing_file(cargo_root / "tests" / cand_name)
         else:
             _add_existing_file(root_resolved / "tests" / f"test_{stem}.py")
 
@@ -451,13 +470,31 @@ class VerificationPlan:
     unresolved: list[str]
     # Package-wide runners can read files outside their explicit test list.
     package_scopes: list[str]
+    command_specs: list[tuple[str, list[str]]] = field(default_factory=list)
 
 
-def _verification_plan(repo_root: Path, write_scope: list[str], covering_tests: list[str]) -> VerificationPlan:
+def _verification_plan(
+    repo_root: Path, write_scope: list[str], covering_tests: list[str], *, allow_repo_check: bool = True,
+) -> VerificationPlan:
     commands: list[str] = []
+    command_specs: list[tuple[str, list[str]]] = []
+    seen_commands: set[str] = set()
     packages: list[str] = []
     resolved: set[str] = set()
     root_resolved = repo_root.resolve()
+
+    def _add_command(rel_root: str, flag_prefix: list[str], path_args: list[str] | tuple[str, ...] = ()) -> None:
+        norm_cwd = rel_root or "."
+        safe_paths = [_argv_path(p) for p in path_args]
+        argv = [*flag_prefix, *safe_paths]
+        cmd_parts = [shlex.quote(part) for part in flag_prefix]
+        if safe_paths:
+            cmd_parts.append(" ".join(shlex.quote(p) for p in safe_paths))
+        display = _with_cwd(norm_cwd, " ".join(cmd_parts))
+        if display not in seen_commands:
+            seen_commands.add(display)
+            commands.append(display)
+            command_specs.append((norm_cwd, argv))
 
     py_files = dedupe_preserve_order(
         [
@@ -494,7 +531,7 @@ def _verification_plan(repo_root: Path, write_scope: list[str], covering_tests: 
                     continue
                 runner = "pytest" if "pytest" in hints.values() else "unittest"
             rel_tests = [_rel_path_within(rel_root, t) for t in group_tests]
-            commands.append(_with_cwd(rel_root, f"python3 -m {runner} " + _shell_join(rel_tests)))
+            _add_command(rel_root, ["python3", "-m", runner], rel_tests)
             resolved.update(group_tests)
 
     js_tests = [test for test in safe_covering_tests if _is_js_ts_test_path(test)]
@@ -511,11 +548,11 @@ def _verification_plan(repo_root: Path, write_scope: list[str], covering_tests: 
             runner = _detect_js_test_runner(repo_root, pkg_root)
             rel_tests = [_rel_path_within(rel_root, t) for t in group_tests]
             if runner == "vitest":
-                commands.append(_with_cwd(rel_root, "npx vitest run " + _shell_join(rel_tests)))
+                _add_command(rel_root, ["npx", "vitest", "run"], rel_tests)
             elif runner == "jest":
-                commands.append(_with_cwd(rel_root, "npx jest " + _shell_join(rel_tests)))
+                _add_command(rel_root, ["npx", "jest"], rel_tests)
             elif runner == "npm-test":
-                commands.append(_with_cwd(rel_root, "npm test"))
+                _add_command(rel_root, ["npm", "test"])
                 packages.append(rel_root)
             if runner:
                 resolved.update(group_tests)
@@ -542,11 +579,11 @@ def _verification_plan(repo_root: Path, write_scope: list[str], covering_tests: 
             if runner:
                 packages.append(rel_root)
             if runner == "vitest":
-                commands.append(_with_cwd(rel_root, "npx vitest run"))
+                _add_command(rel_root, ["npx", "vitest", "run"])
             elif runner == "jest":
-                commands.append(_with_cwd(rel_root, "npx jest"))
+                _add_command(rel_root, ["npx", "jest"])
             elif runner == "npm-test":
-                commands.append(_with_cwd(rel_root, "npm test"))
+                _add_command(rel_root, ["npm", "test"])
 
     go_tests = [test for test in safe_covering_tests if _is_go_test_path(test)]
     if go_tests:
@@ -562,17 +599,82 @@ def _verification_plan(repo_root: Path, write_scope: list[str], covering_tests: 
             resolved.add(test)
         for rel_root in sorted(go_groups):
             pkgs = sorted(set(go_groups[rel_root]))
-            commands.append(_with_cwd(rel_root, "go test " + _shell_join(pkgs)))
+            _add_command(rel_root, ["go", "test"], pkgs)
 
-    if not commands and not covering_tests and _safe_is_file(repo_root, repo_root / "scripts" / "check.py"):
-        commands.append("python3 scripts/check.py")
+    cargo_lib_roots: set[str] = set()
+    cargo_bin_roots: set[str] = set()
+    cargo_test_stems: dict[str, set[str]] = {}
+
+    def _register_rust_path(rel_path: str, *, from_covering: bool) -> None:
+        cargo_root = _find_enclosing_root(repo_root, rel_path, ("Cargo.toml",))
+        if cargo_root is None:
+            return
+        rel_root = _rel_dir_display(repo_root, cargo_root)
+        rel_in_pkg = _rel_path_within(rel_root, rel_path)
+        parts = [part for part in rel_in_pkg.split("/") if part]
+        if len(parts) == 2 and parts[0] == "tests" and parts[1].endswith(".rs") and parts[1] not in ("mod.rs", "lib.rs", "main.rs"):
+            cargo_test_stems.setdefault(rel_root, set()).add(Path(parts[1]).stem)
+            if from_covering:
+                resolved.add(rel_path)
+        elif parts and parts[0] == "src":
+            if rel_in_pkg == "src/main.rs" or parts[1:2] == ["bin"]:
+                cargo_bin_roots.add(rel_root)
+            elif _safe_is_file(repo_root, cargo_root / "src" / "lib.rs"):
+                cargo_lib_roots.add(rel_root)
+                bin_dir = cargo_root / "src" / "bin"
+                if rel_in_pkg == "src" and (
+                    _safe_is_file(repo_root, cargo_root / "src" / "main.rs")
+                    or (not bin_dir.is_symlink() and bin_dir.is_dir())
+                ):
+                    cargo_bin_roots.add(rel_root)
+            elif _safe_is_file(repo_root, cargo_root / "src" / "main.rs"):
+                cargo_bin_roots.add(rel_root)
+            else:
+                return
+            if from_covering:
+                resolved.add(rel_path)
+
+    for test in safe_covering_tests:
+        if test.endswith(".rs"):
+            _register_rust_path(test, from_covering=True)
+
+    for entry in write_scope:
+        norm, had_slash = _normalize_scope_path(entry)
+        if not norm:
+            continue
+        if _is_glob_pattern(norm) or _is_directory_scope(norm, had_slash):
+            fixed = _glob_fixed_prefix(norm) if _is_glob_pattern(norm) else norm
+            if not fixed or fixed == "." or not _is_contained_context_path(repo_root, fixed):
+                continue
+            if norm.endswith(".rs") or "/src" in ("/" + fixed):
+                _register_rust_path(fixed, from_covering=False)
+            continue
+        rel = _canonical_contained_rel_path(repo_root, entry)
+        if rel and rel.endswith(".rs"):
+            _register_rust_path(rel, from_covering=False)
+
+    for rel_root in sorted(cargo_lib_roots | cargo_bin_roots):
+        targets = []
+        if rel_root in cargo_lib_roots:
+            targets.append("--lib")
+        if rel_root in cargo_bin_roots:
+            targets.append("--bins")
+        _add_command(rel_root, ["cargo", "test", *targets])
+        packages.append(rel_root)
+    for rel_root in sorted(cargo_test_stems):
+        for stem in sorted(cargo_test_stems[rel_root]):
+            _add_command(rel_root, ["cargo", "test", "--test", stem])
+
+    if allow_repo_check and not commands and not covering_tests and _safe_is_file(repo_root, repo_root / "scripts" / "check.py"):
+        _add_command(".", ["python3", "scripts/check.py"])
         packages.append(".")
     return VerificationPlan(
         tests=safe_covering_tests,
         preflight=preflight,
-        commands=dedupe_preserve_order(commands),
+        commands=commands,
         unresolved=[test for test in safe_covering_tests if test not in resolved],
         package_scopes=dedupe_preserve_order(packages),
+        command_specs=command_specs,
     )
 
 
@@ -581,9 +683,39 @@ def derive_verification_commands(repo_root: Path, write_scope: list[str], coveri
     return plan.preflight + plan.commands
 
 
-def _plan_tests(repo_root: Path, adapter: GraphAdapter, scope: list[str]) -> VerificationPlan:
-    tests = set(adapter.covering_tests_for(scope)) | set(fallback_covering_tests(repo_root, scope))
-    return _verification_plan(repo_root, scope, sorted(tests))
+def _plan_tests(
+    repo_root: Path, adapter: GraphAdapter, scope: list[str], *, require_fresh_graph: bool = False,
+) -> VerificationPlan:
+    tests = set(fallback_covering_tests(repo_root, scope))
+    skip_graph = require_fresh_graph and adapter.available and adapter.stale is not False
+    if not skip_graph:
+        tests.update(adapter.covering_tests_for(scope))
+    return _verification_plan(repo_root, scope, sorted(tests), allow_repo_check=not skip_graph)
+
+
+def resolve_lane_verification_command(repo_root: Path, target_id: str) -> tuple[str, list[str]]:
+    with _io_lock.locked_specs(repo_root):
+        _feature_dir, state = open_feature(repo_root, target_id)
+        target_kind, record, _primary, _context = resolve_target(state, target_id)
+        if target_kind != "spec" or not is_work_item(record):
+            raise SystemExit(f"--from-lane requires a single numbered work-item target, got '{target_id}'.")
+        scope = list(record.get("affected_files", []))
+        adapter = GraphAdapter(repo_root, use_graph=True)
+        plan = _plan_tests(repo_root, adapter, scope, require_fresh_graph=True)
+    if plan.unresolved:
+        raise SystemExit(
+            f"Lane '{target_id}' has unresolved test files ({', '.join(plan.unresolved)}); "
+            "supply an explicit command after --."
+        )
+    if not plan.command_specs:
+        raise SystemExit(f"Lane '{target_id}' has no verification command; supply an explicit command after --.")
+    if len(plan.command_specs) > 1:
+        raise SystemExit(
+            f"Lane '{target_id}' has multiple verification commands ({len(plan.command_specs)}); "
+            "supply an explicit command after --."
+        )
+    cwd, argv = plan.command_specs[0]
+    return cwd, list(argv)
 
 
 def _spec_graph_relations(
@@ -634,107 +766,6 @@ def _graph_info(adapter: GraphAdapter, strict: bool) -> dict[str, Any]:
         "graph_status": status,
         "graph": {k: graph[k] for k in ("available", "db_path", "stale", "graph_head_sha", "repo_head_sha")},
     }
-
-
-def blocked_reasons(
-    state: dict[str, Any], pending: list[dict[str, Any]], dependencies: dict[str, set[str]],
-    phase_order: dict[str, int], cross_phase: bool,
-) -> dict[str, str]:
-    blocked: dict[str, str] = {}
-    blocked_phases = {p["id"] for p in state["phases"] if p["status"] == "blocked"}
-    for spec in pending:
-        if state.get("status") == "blocked":
-            blocked[spec["id"]] = "Feature blocked"
-        elif spec.get("phase_id") in blocked_phases:
-            blocked[spec["id"]] = "Phase blocked"
-        elif spec["status"] == "blocked":
-            blocked[spec["id"]] = "Item blocked"
-
-    # Keep unsatisfied dependencies in the graph until all descendants and
-    # later phases have inherited the blocker. Filtering first loses edges.
-    while blocked:
-        previous = len(blocked)
-        first_phase = min(
-            phase_order.get(spec.get("phase_id"), -1) for spec in pending if spec["id"] in blocked
-        )
-        for spec in pending:
-            sid = spec["id"]
-            if sid in blocked:
-                continue
-            waiting = dependencies[sid].intersection(blocked)
-            if waiting:
-                blocked[sid] = f"Waiting for {min(waiting)}"
-            elif not cross_phase and phase_order.get(spec.get("phase_id"), -1) > first_phase:
-                blocked[sid] = "Earlier phase blocked"
-        if previous == len(blocked):
-            break
-    return blocked
-
-
-class _DependencyPlanError(SystemExit):
-    """A dependency error scoped to one plan."""
-
-
-def resolve_execution_dependencies(
-    state: dict[str, Any], pending_specs: list[dict[str, Any]],
-) -> dict[str, set[str]]:
-    """Resolve explicit edges and reject unsafe plans without walking the project."""
-    pending_by_id = {spec["id"]: spec for spec in pending_specs}
-    pending_by_phase: dict[str | None, list[str]] = {}
-    for spec in pending_specs:
-        pending_by_phase.setdefault(spec.get("phase_id"), []).append(spec["id"])
-
-    known_specs = {spec["id"]: spec for spec in state.get("specs", [])}
-    known_phases = {phase["id"]: phase for phase in state.get("phases", [])}
-    explicit_deps: dict[str, set[str]] = {spec["id"]: set() for spec in pending_specs}
-    for spec in pending_specs:
-        for dep in spec.get("depends_on", []):
-            if dep == spec["id"]:
-                raise _DependencyPlanError(f"Self-dependency cycle detected: spec '{spec['id']}' depends on itself.")
-            if spec.get("phase_id") and dep == spec["phase_id"]:
-                raise _DependencyPlanError(
-                    f"Self-dependency cycle detected: spec '{spec['id']}' depends on its own containing phase '{dep}'."
-                )
-            if dep in pending_by_id:
-                explicit_deps[spec["id"]].add(dep)
-            elif dep in pending_by_phase:
-                for dep_spec_id in pending_by_phase[dep]:
-                    if dep_spec_id != spec["id"]:
-                        explicit_deps[spec["id"]].add(dep_spec_id)
-            elif dep in known_specs:
-                if known_specs[dep].get("status") != "done":
-                    raise _DependencyPlanError(
-                        f"Spec '{spec['id']}' depends on unfinished out-of-scope spec '{dep}' "
-                        f"(status: {known_specs[dep].get('status')})."
-                    )
-            elif dep in known_phases:
-                phase_record = known_phases[dep]
-                if not phase_is_effectively_done(phase_record, state.get("specs", [])):
-                    raise _DependencyPlanError(
-                        f"Spec '{spec['id']}' depends on unfinished out-of-scope phase '{dep}' "
-                        f"(status: {phase_record.get('status')})."
-                    )
-            else:
-                raise _DependencyPlanError(f"Spec '{spec['id']}' has unknown Depends On target '{dep}'.")
-
-    visit_state: dict[str, int] = {}
-
-    def _check_cycle(node: str, trail: list[str]) -> None:
-        visit_state[node] = 1
-        for dep in sorted(explicit_deps.get(node, set())):
-            if visit_state.get(dep) == 1:
-                cycle_start = trail.index(dep) if dep in trail else 0
-                cycle_path = " -> ".join(trail[cycle_start:] + [dep])
-                raise _DependencyPlanError(f"Dependency cycle detected among specs: {cycle_path}")
-            if visit_state.get(dep, 0) == 0:
-                _check_cycle(dep, trail + [dep])
-        visit_state[node] = 2
-
-    for spec_id in list(pending_by_id):
-        if visit_state.get(spec_id, 0) == 0:
-            _check_cycle(spec_id, [spec_id])
-
-    return explicit_deps
 
 
 def plan_execution_waves(
@@ -950,8 +981,6 @@ def plan_execution_waves(
                     seen_edges.add(key)
                     edges.append({"from": sa, "to": sb, "reason": reason})
 
-    # Gates import the dependency resolver from this module.
-    from .gates import evaluate_gate
     ready = bool(waves) and evaluate_gate(repo_root, feature_dir, state, "pre-dispatch", cross_phase=cross_phase)["passed"]
     return {
         "feature_id": state["feature_id"],
@@ -1183,8 +1212,8 @@ def _write_handoff(
         handoff_dir = ensure_safe_path(feature_dir, handoff_dir, "handoff directory")
     elif not Path(out_path).expanduser().is_absolute():
         handoff_dir = ensure_safe_path(repo_root, repo_root / Path(out_path).expanduser(), "handoff directory")
-    elif handoff_dir.is_symlink():
-        raise SystemExit(f"handoff directory is a symbolic link: {handoff_dir}")
+    else:
+        handoff_dir = ensure_no_symlink_components(handoff_dir, "handoff directory")
     handoff_dir.mkdir(parents=True, exist_ok=True)
     handoff_path = ensure_safe_path(handoff_dir, unique_dated_file(handoff_dir, handoff_label, ".md"), "handoff file")
 

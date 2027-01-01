@@ -3,20 +3,22 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import io_lock as _io_lock
-from .graph import compute_spec_hash, git_commit_is_ancestor, git_head_sha
+from .deps import is_work_item, phase_is_effectively_done
+from .git_hygiene import git_head_sha
+from .graph import compute_spec_hash, git_commit_is_ancestor
 from .io_lock import (
-    COMPLETION_SECTIONS,
     STATUS_VALUES,
     clean_inline_markdown,
     dedupe_preserve_order,
+    ensure_no_symlink_components,
     ensure_safe_path,
-    escape_table_cell,
     load_json,
     markdown_bullets,
     now_iso,
@@ -28,6 +30,7 @@ from .io_lock import (
     write_json,
     write_text,
 )
+from .render import render_completion_document, render_tracker
 from .parser import (
     _extract_section_items,
     build_light_spec_context,
@@ -210,6 +213,44 @@ def resolve_dependency_ref(
 def _numbered_path_key(path: Path) -> tuple[int, str]:
     match = re.match(r"^(?:phase-)?(\d+)-", path.name)
     return (int(match.group(1)) if match else -1, path.name)
+
+
+def _is_regular_file(path: Path) -> bool:
+    return not path.is_symlink() and path.is_file()
+
+
+def _write_json_if_changed(
+    path: Path,
+    payload: dict[str, Any],
+    *,
+    ignore_keys: tuple[str, ...] = ("updated_at",),
+) -> dict[str, Any]:
+    if _is_regular_file(path):
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = None
+        if isinstance(existing, dict):
+            new_cmp = {k: v for k, v in payload.items() if k not in ignore_keys}
+            old_cmp = {k: v for k, v in existing.items() if k not in ignore_keys}
+            if new_cmp == old_cmp:
+                for key in ignore_keys:
+                    if key in existing:
+                        payload[key] = existing[key]
+                return payload
+    write_json(path, payload)
+    return payload
+
+
+def _write_text_if_changed(path: Path, content: str) -> None:
+    normalized = content.rstrip() + "\n"
+    if _is_regular_file(path):
+        try:
+            if path.read_text(encoding="utf-8") == normalized:
+                return
+        except (OSError, UnicodeDecodeError):
+            pass
+    write_text(path, normalized)
 
 
 def sync_feature(feature_dir: Path, repo_root: Path) -> dict[str, Any]:
@@ -453,8 +494,8 @@ def sync_feature(feature_dir: Path, repo_root: Path) -> dict[str, Any]:
             if key in existing:
                 state[key] = existing[key]
         tracker_path = ensure_safe_path(feature_dir, feature_dir / "tracker.md", "tracker file")
-        write_json(state_path, state)
-        write_text(tracker_path, render_tracker(state, repo_root))
+        state = _write_json_if_changed(state_path, state, ignore_keys=("updated_at",))
+        _write_text_if_changed(tracker_path, render_tracker(state, repo_root))
         return state
 
 
@@ -508,133 +549,8 @@ def sync_state(repo_root: Path, pre_synced: dict[str, dict[str, Any]] | None = N
                         "path": spec["path"],
                     }
                 )
-        write_json(ensure_safe_path(spec_root, spec_root / "index.json", "index file"), index)
-        return index
-
-
-def render_tracker(state: dict[str, Any], repo_root: Path) -> str:
-    phase_lookup = {phase["id"]: phase for phase in state["phases"]}
-    validations_by_target: dict[str, list[dict[str, Any]]] = {}
-    for validation in state["validations"]:
-        target_id = validation.get("target_id")
-        if not target_id:
-            continue
-        validations_by_target.setdefault(target_id, []).append(validation)
-
-    feature_validations = validations_by_target.get(state["feature_id"], [])
-    last_feature_validation = (
-        f"{feature_validations[-1]['date']} (`{feature_validations[-1]['path']}`)"
-        if feature_validations
-        else "-"
-    )
-
-    is_light = state.get("mode") == "light"
-    lines = [
-        f"# Tracker — {state['feature_title']}",
-        "",
-        "## Overview",
-        f"- Feature ID: `{state['feature_id']}`",
-    ]
-    if is_light:
-        lines.append("- Mode: `light`")
-    lines.extend(
-        [
-            f"- Source Analysis: `{state['analysis_source']}`" if state.get("analysis_source") else "- Source Analysis: not recorded",
-            f"- Status: `{state['status']}`",
-            f"- Completion: `{state['completion']['status']}`",
-            f"- Last Validation: {last_feature_validation}",
-        ]
-    )
-    if state["completion"].get("path"):
-        lines.append(f"- Completion File: `{state['completion']['path']}`")
-    if state["completion"].get("doc_path"):
-        lines.append(f"- Docs Entry: `{state['completion']['doc_path']}`")
-    if state.get("reviews"):
-        latest_review = state["reviews"][-1]
-        lines.append(
-            f"- Latest Review: `{latest_review['verdict']}` by `{latest_review['reviewer']}` on {latest_review['timestamp']}"
-        )
-    if state.get("ci"):
-        ci_info = state["ci"]
-        ci_ref = f" ({ci_info['ref']})" if ci_info.get("ref") else ""
-        lines.append(f"- CI Status: `{ci_info['status']}`{ci_ref}")
-
-    if not (is_light and not state["phases"]):
-        lines.extend(["", "## Phases", "", "| Phase | Status | Specs Done/Total | Last Validation | Notes |", "|---|---|---:|---|---|"])
-        if state["phases"]:
-            for phase in state["phases"]:
-                phase_specs = [spec for spec in state["specs"] if spec["phase_id"] == phase["id"]]
-                done_count = sum(1 for spec in phase_specs if spec["status"] == "done")
-                last_validation = validations_by_target.get(phase["id"], [])
-                last_validation_date = last_validation[-1]["date"] if last_validation else "-"
-                note_text = "; ".join(note["text"] for note in phase.get("notes", [])) or "-"
-                lines.append(
-                    f"| {escape_table_cell(phase['title'])} | `{phase['status']}` | {done_count}/{len(phase_specs)} | {escape_table_cell(last_validation_date)} | {escape_table_cell(note_text)} |"
-                )
-        else:
-            lines.append("| No phases recorded | - | 0/0 | - | - |")
-
-    lines.extend(["", "## Specs", "", "| Spec | Phase | Status | Last Validation | Affected Areas |", "|---|---|---|---|---|"])
-    if state["specs"]:
-        for spec in state["specs"]:
-            default_phase_label = "Light" if is_light else "Feature"
-            phase_title = phase_lookup.get(spec["phase_id"], {}).get("title", default_phase_label)
-            last_validation = validations_by_target.get(spec["id"], [])
-            last_validation_date = last_validation[-1]["date"] if last_validation else "-"
-            affected = ", ".join(spec.get("affected_areas", [])[:3]) or "-"
-            lines.append(
-                f"| `{escape_table_cell(spec['id'])}` | {escape_table_cell(phase_title)} | `{spec['status']}` | {escape_table_cell(last_validation_date)} | {escape_table_cell(affected)} |"
-            )
-    else:
-        lines.append("| No specs recorded | - | - | - | - |")
-
-    if state.get("reviews"):
-        lines.extend(["", "## Reviews", "", "| Target | Verdict | Reviewer | HEAD SHA | Timestamp | Note |", "|---|---|---|---|---|---|"])
-        for review in state["reviews"]:
-            head_short = (review.get("head_sha") or "-")[:12]
-            lines.append(
-                f"| `{escape_table_cell(review['target_id'])}` | `{escape_table_cell(review['verdict'])}` | "
-                f"`{escape_table_cell(review['reviewer'])}` | `{escape_table_cell(head_short)}` | "
-                f"{escape_table_cell(review['timestamp'])} | {escape_table_cell(review.get('note') or '-')} |"
-            )
-
-    if state.get("ci"):
-        ci_info = state["ci"]
-        lines.extend(["", "## CI", ""])
-        lines.append(f"- Status: `{ci_info['status']}`")
-        if ci_info.get("ref"):
-            lines.append(f"- Ref: `{ci_info['ref']}`")
-        if ci_info.get("head_sha"):
-            lines.append(f"- HEAD SHA: `{ci_info['head_sha']}`")
-        if ci_info.get("note"):
-            lines.append(f"- Note: {ci_info['note']}")
-
-    if state.get("runs"):
-        lines.extend(["", "## Verification history", ""])
-        for run in state["runs"]:
-            outcome = "passed" if run["passed"] else run["reason"]
-            lines.append(f"- {run['finished']} · {outcome} · `{run['head_sha'][:12]}` · `{run['evidence']}`")
-
-    lines.extend(["", "## Notes", ""])
-    note_targets: list[tuple[str, list[dict[str, Any]]]] = []
-    if state.get("notes"):
-        note_targets.append(("Feature", state["notes"]))
-    for phase in state["phases"]:
-        if phase.get("notes"):
-            note_targets.append((phase["title"], phase["notes"]))
-    for spec in state["specs"]:
-        if spec.get("notes"):
-            note_targets.append((spec["title"], spec["notes"]))
-    if note_targets:
-        for label, notes in note_targets:
-            lines.append(f"### {label}")
-            for note in notes:
-                lines.append(f"- {note['timestamp']}: {note['text']}")
-            lines.append("")
-    else:
-        lines.append("- No notes recorded yet.")
-
-    return "\n".join(lines).strip() + "\n"
+        index_path = ensure_safe_path(spec_root, spec_root / "index.json", "index file")
+        return _write_json_if_changed(index_path, index, ignore_keys=("updated_at", "generated_at"))
 
 
 def _prepare_import(repo_root: Path, analysis_path: Path, *, light: bool) -> dict[str, Any]:
@@ -1031,15 +947,6 @@ def target_slug(kind: str, record: dict[str, Any], state: dict[str, Any]) -> str
     return record["relative_path"]
 
 
-def render_completion_document(title: str, fields: dict[str, str]) -> str:
-    lines = [f"# {title}", ""]
-    for heading, key in COMPLETION_SECTIONS:
-        lines.append(f"## {heading}")
-        lines.append(fields[key].rstrip())
-        lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
-
-
 def command_track(
     repo_root: Path,
     target_id: str,
@@ -1073,42 +980,23 @@ def command_track(
         return save_feature(repo_root, feature_dir, state)
 
 
-def is_work_item(spec: dict[str, Any]) -> bool:
-    match = re.match(r"^(\d+)-", Path(spec["relative_path"]).name)
-    return match is not None and int(match.group(1)) > 0
-
-
 def work_items(state: dict[str, Any]) -> list[dict[str, Any]]:
     return [spec for spec in state["specs"] if is_work_item(spec)]
 
 
-def phase_work_items(phase: dict[str, Any], specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    phase_id = phase["id"]
-    return [spec for spec in specs if spec.get("phase_id") == phase_id and is_work_item(spec)]
+_gate_evaluator: Callable[..., dict[str, Any]] | None = None
 
 
-def phase_is_effectively_done(phase: dict[str, Any], specs: list[dict[str, Any]]) -> bool:
-    items = phase_work_items(phase, specs)
-    if items:
-        return all(item.get("status") == "done" for item in items)
-    return phase.get("status") == "done"
-
-
-def pending_completion_items(state: dict[str, Any]) -> list[str]:
-    items = [f"{spec['id']} is `{spec['status']}`" for spec in work_items(state) if spec["status"] != "done"]
-    for phase in state.get("phases", []):
-        if not phase_work_items(phase, state.get("specs", [])) and not phase_is_effectively_done(
-            phase, state.get("specs", [])
-        ):
-            items.append(f"{phase['id']} is `{phase['status']}`")
-    return items
+def register_gate_evaluator(evaluator: Callable[..., dict[str, Any]]) -> None:
+    global _gate_evaluator
+    _gate_evaluator = evaluator
 
 
 def _require_gate(root: Path, folder: Path, state: dict, stage: str, signers: Path | None,
                   *, published: str | None = None, live_ci: bool = False) -> None:
-    from .gates import evaluate_gate
-
-    decision = evaluate_gate(root, folder, state, stage, signers, published=published, live_ci=live_ci)
+    if _gate_evaluator is None:
+        raise RuntimeError("Gate evaluator is not registered.")
+    decision = _gate_evaluator(root, folder, state, stage, signers, published=published, live_ci=live_ci)
     if not decision["passed"]:
         raise SystemExit(f"Cannot proceed. {stage} blockers:\n- " + "\n- ".join(decision["blockers"]))
 
@@ -1224,9 +1112,7 @@ def command_publish(
         elif not docs_dir.is_absolute():
             docs_root = ensure_safe_path(repo_root, repo_root / docs_dir, "docs directory")
         else:
-            if docs_dir.is_symlink():
-                raise SystemExit(f"docs directory is a symbolic link: {docs_dir}")
-            docs_root = docs_dir.resolve()
+            docs_root = ensure_no_symlink_components(docs_dir, "docs directory")
         if completion.get("doc_path"):
             existing = ensure_safe_path(docs_root, repo_root / completion["doc_path"], "published doc")
             if existing.is_file() and hashlib.sha256(existing.read_bytes()).hexdigest() == completion["digest"]:
