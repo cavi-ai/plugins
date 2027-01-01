@@ -38,9 +38,10 @@ Execute from a clean worktree using `spec_cli.py` on any host. Use the absolute 
 
 - **Batch sequential slices:** Group sequential slices within a phase or wave into **one** isolated worker session rather than spawning a fresh subagent per micro-slice. Keep heavy Stage 0-8 audit history out of Stage 9 worker prompts (pass only contract paths, allowed files, and narrow test commands).
 - **Minimal tool grants per role:**
-  - **Implementation workers:** file read/write and shell tools only. Disable unrelated MCP servers and nested subagent tools.
-  - **Reviewers:** read-only file inspection tools only. Disable write, shell, unrelated MCP servers, and nested subagent tools.
-- Every subagent prompt repeats Turn-1 MCP `code-review-graph` query-first (only when graph tools are enabled in that session), symbol-range bounded `read({ path, offset, limit })`, and `Promise.all` batching.
+  - **Implementation workers:** file read/write, shell, and `code-review-graph` MCP tools. Disable unrelated MCP servers and nested subagent tools.
+  - **Reviewers:** read-only file inspection and `code-review-graph` MCP tools. Disable write, shell, unrelated MCP servers, and nested subagent tools.
+  - Never disable `code-review-graph` MCP on a repo subagent or fall back to reading source files 1-by-1.
+- Every subagent prompt repeats the Turn-1 `code-review-graph` MCP query-first rule. Set `repo_root=<worktree>` to the absolute path of the checkout the subagent is implementing in or reviewing. Use graph line ranges only when the graph is current for that worktree’s checked-out commit and source. If the graph is missing or stale, locate and read the relevant ranges directly in the same worktree. Batch independent queries and bounded `read({ path, offset, limit })` calls with `Promise.all`.
 
 ## Review discipline (kill review ping-pong)
 

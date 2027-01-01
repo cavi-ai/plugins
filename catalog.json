@@ -119,7 +119,7 @@
       "repository": "cavi-ai/repo-audit",
       "license": "MIT",
       "summary": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10.",
-      "revision": "0202c66ab677a072e6e2f06ffcd9c669c6035a30",
+      "revision": "374cee20ff43b2e4e15e6ff68e00f87e2b74cf29",
       "hosts": [
         "claude",
         "codex",

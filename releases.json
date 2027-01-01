@@ -12,8 +12,8 @@
     "commit": "7d2fe18889bb0409acf3129dd2d833534b1fed33"
   },
   "repo-audit": {
-    "tag": "v0.7.0",
-    "commit": "0202c66ab677a072e6e2f06ffcd9c669c6035a30"
+    "tag": "v0.7.1",
+    "commit": "374cee20ff43b2e4e15e6ff68e00f87e2b74cf29"
   },
   "spec-workflow": {
     "tag": "v0.8.0",
