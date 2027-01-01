@@ -24,7 +24,7 @@
       "repository": "cavi-ai/spec-workflow",
       "package": ".",
       "install": {
-        "command": "git clone --no-checkout https://github.com/cavi-ai/spec-workflow.git && git -C spec-workflow checkout --detach b6ed6dcd38e24080ad00f38acf3f58bb5a1114bc && agy plugin install ./spec-workflow"
+        "command": "git clone --branch v0.8.0 --depth 1 https://github.com/cavi-ai/spec-workflow.git && test \"$(git -C spec-workflow rev-parse HEAD)\" = d0dfbdc84c4c55367b08d95c833fbc2eb831d1d5 && agy plugin install ./spec-workflow"
       }
     }
   ]

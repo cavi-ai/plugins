@@ -3,9 +3,151 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
 
-from .state import render_completion_document, render_tracker
+from .io_lock import COMPLETION_SECTIONS, escape_table_cell
+
+COMPACT_SCHEMA_VERSION = 1
+
+
+def _collapse_single_line(text: Any) -> str:
+    return re.sub(r"\s*[\r\n]+\s*", " ", str(text)).strip()
+
+
+def render_tracker(state: dict[str, Any], repo_root: Path) -> str:
+    phase_lookup = {phase["id"]: phase for phase in state["phases"]}
+    validations_by_target: dict[str, list[dict[str, Any]]] = {}
+    for validation in state["validations"]:
+        target_id = validation.get("target_id")
+        if not target_id:
+            continue
+        validations_by_target.setdefault(target_id, []).append(validation)
+
+    feature_validations = validations_by_target.get(state["feature_id"], [])
+    last_feature_validation = (
+        f"{feature_validations[-1]['date']} (`{feature_validations[-1]['path']}`)"
+        if feature_validations
+        else "-"
+    )
+
+    is_light = state.get("mode") == "light"
+    lines = [
+        f"# Tracker — {state['feature_title']}",
+        "",
+        "## Overview",
+        f"- Feature ID: `{state['feature_id']}`",
+    ]
+    if is_light:
+        lines.append("- Mode: `light`")
+    lines.extend(
+        [
+            f"- Source Analysis: `{state['analysis_source']}`" if state.get("analysis_source") else "- Source Analysis: not recorded",
+            f"- Status: `{state['status']}`",
+            f"- Completion: `{state['completion']['status']}`",
+            f"- Last Validation: {last_feature_validation}",
+        ]
+    )
+    if state["completion"].get("path"):
+        lines.append(f"- Completion File: `{state['completion']['path']}`")
+    if state["completion"].get("doc_path"):
+        lines.append(f"- Docs Entry: `{state['completion']['doc_path']}`")
+    if state.get("reviews"):
+        latest_review = state["reviews"][-1]
+        lines.append(
+            f"- Latest Review: `{latest_review['verdict']}` by `{latest_review['reviewer']}` on {latest_review['timestamp']}"
+        )
+    if state.get("ci"):
+        ci_info = state["ci"]
+        ci_ref = f" ({ci_info['ref']})" if ci_info.get("ref") else ""
+        lines.append(f"- CI Status: `{ci_info['status']}`{ci_ref}")
+
+    if not (is_light and not state["phases"]):
+        lines.extend(["", "## Phases", "", "| Phase | Status | Specs Done/Total | Last Validation | Notes |", "|---|---|---:|---|---|"])
+        if state["phases"]:
+            for phase in state["phases"]:
+                phase_specs = [spec for spec in state["specs"] if spec["phase_id"] == phase["id"]]
+                done_count = sum(1 for spec in phase_specs if spec["status"] == "done")
+                last_validation = validations_by_target.get(phase["id"], [])
+                last_validation_date = last_validation[-1]["date"] if last_validation else "-"
+                note_text = "; ".join(note["text"] for note in phase.get("notes", [])) or "-"
+                lines.append(
+                    f"| {escape_table_cell(phase['title'])} | `{phase['status']}` | {done_count}/{len(phase_specs)} | {escape_table_cell(last_validation_date)} | {escape_table_cell(note_text)} |"
+                )
+        else:
+            lines.append("| No phases recorded | - | 0/0 | - | - |")
+
+    lines.extend(["", "## Specs", "", "| Spec | Phase | Status | Last Validation | Affected Areas |", "|---|---|---|---|---|"])
+    if state["specs"]:
+        for spec in state["specs"]:
+            default_phase_label = "Light" if is_light else "Feature"
+            phase_title = phase_lookup.get(spec["phase_id"], {}).get("title", default_phase_label)
+            last_validation = validations_by_target.get(spec["id"], [])
+            last_validation_date = last_validation[-1]["date"] if last_validation else "-"
+            affected = ", ".join(spec.get("affected_areas", [])[:3]) or "-"
+            lines.append(
+                f"| `{escape_table_cell(spec['id'])}` | {escape_table_cell(phase_title)} | `{spec['status']}` | {escape_table_cell(last_validation_date)} | {escape_table_cell(affected)} |"
+            )
+    else:
+        lines.append("| No specs recorded | - | - | - | - |")
+
+    if state.get("reviews"):
+        lines.extend(["", "## Reviews", "", "| Target | Verdict | Reviewer | HEAD SHA | Timestamp | Note |", "|---|---|---|---|---|---|"])
+        for review in state["reviews"]:
+            head_short = (review.get("head_sha") or "-")[:12]
+            lines.append(
+                f"| `{escape_table_cell(review['target_id'])}` | `{escape_table_cell(review['verdict'])}` | "
+                f"`{escape_table_cell(review['reviewer'])}` | `{escape_table_cell(head_short)}` | "
+                f"{escape_table_cell(review['timestamp'])} | {escape_table_cell(review.get('note') or '-')} |"
+            )
+
+    if state.get("ci"):
+        ci_info = state["ci"]
+        lines.extend(["", "## CI", ""])
+        lines.append(f"- Status: `{ci_info['status']}`")
+        if ci_info.get("ref"):
+            lines.append(f"- Ref: `{ci_info['ref']}`")
+        if ci_info.get("head_sha"):
+            lines.append(f"- HEAD SHA: `{ci_info['head_sha']}`")
+        if ci_info.get("note"):
+            lines.append(f"- Note: {_collapse_single_line(ci_info['note'])}")
+
+    if state.get("runs"):
+        lines.extend(["", "## Verification history", ""])
+        for run in state["runs"]:
+            outcome = "passed" if run["passed"] else run["reason"]
+            lines.append(f"- {run['finished']} · {outcome} · `{run['head_sha'][:12]}` · `{run['evidence']}`")
+
+    lines.extend(["", "## Notes", ""])
+    note_targets: list[tuple[str, list[dict[str, Any]]]] = []
+    if state.get("notes"):
+        note_targets.append(("Feature", state["notes"]))
+    for phase in state["phases"]:
+        if phase.get("notes"):
+            note_targets.append((phase["title"], phase["notes"]))
+    for spec in state["specs"]:
+        if spec.get("notes"):
+            note_targets.append((spec["title"], spec["notes"]))
+    if note_targets:
+        for label, notes in note_targets:
+            lines.append(f"### {label}")
+            for note in notes:
+                lines.append(f"- {note['timestamp']}: {_collapse_single_line(note['text'])}")
+            lines.append("")
+    else:
+        lines.append("- No notes recorded yet.")
+
+    return "\n".join(lines).strip() + "\n"
+
+
+def render_completion_document(title: str, fields: dict[str, str]) -> str:
+    lines = [f"# {title}", ""]
+    for heading, key in COMPLETION_SECTIONS:
+        lines.append(f"## {heading}")
+        lines.append(fields[key].rstrip())
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def render_list(index: dict[str, Any], level: str) -> str:
@@ -189,22 +331,30 @@ def compact_lane_payload(lane: dict[str, Any]) -> dict[str, Any]:
     truncated = int(lane.get("read_only_context_truncated", 0) or 0)
     if truncated > 0:
         item["read_only_context_truncated"] = truncated
+    if lane.get("handoff_path"):
+        item["handoff_path"] = lane["handoff_path"]
     return item
 
 
 def _planning_metadata(plan: dict[str, Any]) -> dict[str, Any]:
-    metadata = {key: plan[key] for key in ("graph_status", "blocked") if plan.get(key)}
+    metadata: dict[str, Any] = {}
+    if plan.get("graph_status") is not None:
+        metadata["graph_status"] = plan["graph_status"]
+    if plan.get("blocked"):
+        metadata["blocked"] = plan["blocked"]
     metadata["ready"] = bool(plan.get("ready"))
     return metadata
 
 
 def compact_lanes_payload(plan: dict[str, Any]) -> dict[str, Any]:
     return {
+        "v": COMPACT_SCHEMA_VERSION,
         "target": plan.get("target_id"),
         **_planning_metadata(plan),
         "waves": [
             {
                 "wave": wave["wave"],
+                "parallel": bool(wave.get("parallel")),
                 "lanes": [compact_lane_payload(lane) for lane in wave.get("lanes", [])],
             }
             for wave in plan.get("waves", [])
@@ -215,13 +365,12 @@ def compact_lanes_payload(plan: dict[str, Any]) -> dict[str, Any]:
 def _dispatch_lane_payload(lane: dict[str, Any]) -> dict[str, Any]:
     item = compact_lane_payload(lane)
     item["recommended_test_scope"] = list(lane.get("recommended_test_scope", []))
-    if lane.get("handoff_path"):
-        item["handoff_path"] = lane["handoff_path"]
     return item
 
 
 def format_lanes_dispatch(plan: dict[str, Any]) -> dict[str, Any]:
     payload: dict[str, Any] = {
+        "v": COMPACT_SCHEMA_VERSION,
         "target": plan.get("target_id"),
         **_planning_metadata(plan),
         "waves": [
@@ -240,12 +389,14 @@ def format_lanes_dispatch(plan: dict[str, Any]) -> dict[str, Any]:
 
 def compact_next_payload(result: dict[str, Any]) -> dict[str, Any]:
     if not result.get("target"):
-        return {"target": None, **_planning_metadata(result)}
+        return {"v": COMPACT_SCHEMA_VERSION, "target": None, "parallel": False, **_planning_metadata(result)}
     lanes = [_dispatch_lane_payload(lane) for lane in result.get("parallel_lanes", [])]
     payload: dict[str, Any] = {
+        "v": COMPACT_SCHEMA_VERSION,
         "target": result["target"],
         **_planning_metadata(result),
         "wave": result["wave"],
+        "parallel": result["parallel_available"],
         "lanes": lanes,
     }
     if not lanes:
@@ -254,7 +405,7 @@ def compact_next_payload(result: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-def compact_list_payload(index: dict[str, Any], level: str) -> Any:
+def compact_list_payload(index: dict[str, Any], level: str) -> dict[str, Any]:
     def _compact_entries(items: list[dict[str, Any]], *, path_key: str = "path") -> list[dict[str, Any]]:
         return [
             {
@@ -265,17 +416,12 @@ def compact_list_payload(index: dict[str, Any], level: str) -> Any:
             for item in items
         ]
 
-    if level == "all":
-        return {
-            "features": _compact_entries(index["features"], path_key="feature_path"),
-            "phases": _compact_entries(index["phases"]),
-            "specs": _compact_entries(index["specs"]),
-        }
-    if level == "feature":
-        return _compact_entries(index["features"], path_key="feature_path")
-    if level == "phase":
-        return _compact_entries(index["phases"])
-    return _compact_entries(index["specs"])
+    payload: dict[str, Any] = {"v": COMPACT_SCHEMA_VERSION}
+    for name in ("feature", "phase", "spec"):
+        if level in ("all", name):
+            key = f"{name}s"
+            payload[key] = _compact_entries(index[key], path_key="feature_path" if name == "feature" else "path")
+    return payload
 
 
 def compact_validate_payload(result: dict[str, Any]) -> dict[str, Any]:
@@ -283,6 +429,7 @@ def compact_validate_payload(result: dict[str, Any]) -> dict[str, Any]:
     min_score = min(scores.values()) if scores else 0
     low_count = sum(1 for score in scores.values() if score < 7)
     payload: dict[str, Any] = {
+        "v": COMPACT_SCHEMA_VERSION,
         "ok": result.get("passed", low_count == 0 and bool(scores)),
         "basis": result.get("basis", "structural"),
         "min": min_score,
@@ -298,6 +445,7 @@ def compact_validate_payload(result: dict[str, Any]) -> dict[str, Any]:
 
 def compact_gate_payload(result: dict[str, Any]) -> dict[str, Any]:
     payload: dict[str, Any] = {
+        "v": COMPACT_SCHEMA_VERSION,
         "stage": result["stage"],
         "passed": bool(result["passed"]),
         "failed": [check["name"] for check in result.get("checks", []) if not check.get("passed")],
@@ -313,3 +461,33 @@ def compact_gate_payload(result: dict[str, Any]) -> dict[str, Any]:
             payload["repair"] = check["repairs"][0]
             break
     return payload
+
+
+def compact_doctor_payload(report: dict[str, Any]) -> dict[str, Any]:
+    checks = [
+        {
+            "name": check["name"],
+            "status": check["status"],
+            "ok": bool(check["ok"]),
+            **({"detail": check["detail"]} if not check.get("ok") else {}),
+        }
+        for check in report.get("checks", [])
+    ]
+    payload: dict[str, Any] = {
+        "v": COMPACT_SCHEMA_VERSION,
+        "ok": bool(report.get("ok")),
+        "checks": checks,
+    }
+    failed = [check["name"] for check in report.get("checks", []) if not check.get("ok")]
+    if failed:
+        payload["failed"] = failed
+    return payload
+
+
+def format_doctor_markdown(report: dict[str, Any]) -> str:
+    verdict = "OK" if report.get("ok") else "DEGRADED"
+    lines = [f"# Spec Workflow Doctor ({verdict})", ""]
+    for check in report.get("checks", []):
+        tag = str(check.get("status") or ("ok" if check.get("ok") else "degraded")).upper()
+        lines.append(f"- [{tag}] `{check['name']}`: {check['detail']}")
+    return "\n".join(lines)

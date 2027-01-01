@@ -13,6 +13,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from .git_hygiene import (
+    git_head_sha,
+    is_git_repo,
+    is_local_state_path,
+    parse_porcelain_z,
+)
 from .io_lock import (
     DEFAULT_MAX_CONTEXT,
     dedupe_preserve_order,
@@ -36,30 +42,6 @@ FALLBACK_PRUNE_DIRS = {
 }
 
 
-def is_local_state_path(rel_path: str) -> bool:
-    """Recognize generated state under hidden repository-root directories."""
-    parts = rel_path.split("/")
-    return len(parts) >= 2 and parts[0].startswith(".") and parts[1] in {"tmp", "state", "cache"}
-
-
-def git_head_sha(repo_root: Path) -> str | None:
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        if proc.returncode == 0:
-            sha = proc.stdout.strip()
-            return sha or None
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return None
-
-
 def git_commit_is_ancestor(repo_root: Path, commit: object, head: str) -> bool:
     if not isinstance(commit, str) or len(commit) != len(head) or not re.fullmatch(r"[0-9a-f]+", commit):
         return False
@@ -74,21 +56,6 @@ def git_commit_is_ancestor(repo_root: Path, commit: object, head: str) -> bool:
             timeout=5,
         )
         return proc.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
-def is_git_repo(repo_root: Path) -> bool:
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -160,7 +127,7 @@ def _is_ignored_staleness_path(rel_path: str) -> bool:
 def _dirty_git_files(repo_root: Path) -> set[str] | None:
     try:
         proc = subprocess.run(
-            ["git", "diff", "--no-renames", "--name-only", "--relative", "-z", "HEAD"],
+            ["git", "-c", "diff.autoRefreshIndex=false", "diff", "--no-renames", "--name-only", "--relative", "-z", "HEAD"],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -190,6 +157,7 @@ def _dirty_git_status(repo_root: Path) -> tuple[set[str], set[str], set[str]] | 
         proc = subprocess.run(
             ["git", "status", "--porcelain=v1", "-z", "--untracked-files=normal"],
             cwd=str(repo_root),
+            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -201,18 +169,8 @@ def _dirty_git_status(repo_root: Path) -> tuple[set[str], set[str], set[str]] | 
         return None
     if proc.returncode != 0:
         return None
-    tokens = proc.stdout.split("\x00")
-    idx = 0
-    while idx < len(tokens):
-        entry = tokens[idx]
-        idx += 1
-        if len(entry) < 4 or entry[2] != " ":
-            continue
-        code = entry[:2]
-        raw_path = entry[3:].replace("\\", "/").strip()
-        if code[0] in ("R", "C") or code[1] in ("R", "C"):
-            # Consume original path token for rename/copy entries.
-            idx += 1
+    for code, raw_entry in parse_porcelain_z(proc.stdout):
+        raw_path = raw_entry.replace("\\", "/").strip()
         if code != "??" or not raw_path:
             continue
         if raw_path.endswith("/"):
@@ -220,104 +178,6 @@ def _dirty_git_status(repo_root: Path) -> tuple[set[str], set[str], set[str]] | 
         else:
             untracked_files.add(raw_path)
     return tracked_dirty, untracked_files, untracked_dirs
-
-
-def _resolve_git_base_ref(repo_root: Path) -> str | None:
-    head_proc = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}", "--"],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        timeout=5,
-    )
-    if head_proc.returncode != 0 or not head_proc.stdout.strip():
-        return None
-    head_sha = head_proc.stdout.strip()
-
-    branch_proc = subprocess.run(
-        ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        timeout=5,
-    )
-    current_branch = (branch_proc.stdout.strip() or None) if branch_proc.returncode == 0 else None
-
-    raw_candidates: list[str] = []
-    origin_head_proc = subprocess.run(
-        ["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        timeout=5,
-    )
-    if origin_head_proc.returncode == 0:
-        origin_ref = origin_head_proc.stdout.strip()
-        if origin_ref.startswith("refs/remotes/"):
-            raw_candidates.append(origin_ref)
-    raw_candidates.extend(
-        [
-            "refs/remotes/origin/main",
-            "refs/remotes/origin/master",
-            "refs/heads/main",
-            "refs/heads/master",
-        ]
-    )
-    candidates = dedupe_preserve_order(raw_candidates)
-
-    for candidate in candidates:
-        is_remote = candidate.startswith("refs/remotes/")
-        if is_remote:
-            if current_branch not in (None, "main", "master") and candidate == f"refs/remotes/origin/{current_branch}":
-                continue
-        elif candidate.startswith("refs/heads/"):
-            local_name = candidate.removeprefix("refs/heads/")
-            if current_branch == local_name:
-                continue
-
-        cand_proc = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}", "--"],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=5,
-        )
-        if cand_proc.returncode != 0 or not cand_proc.stdout.strip():
-            continue
-        candidate_sha = cand_proc.stdout.strip()
-
-        if candidate_sha == head_sha and (
-            current_branch is None
-            or (current_branch in ("main", "master") and candidate == f"refs/remotes/origin/{current_branch}")
-        ):
-            continue
-
-        mb_proc = subprocess.run(
-            ["git", "merge-base", candidate_sha, head_sha],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=5,
-        )
-        if mb_proc.returncode == 0 and mb_proc.stdout.strip():
-            return mb_proc.stdout.strip()
-
-    return None
 
 
 def compute_spec_hash(repo_root: Path, feature_dir: Path, specs: list[dict[str, Any]]) -> str:

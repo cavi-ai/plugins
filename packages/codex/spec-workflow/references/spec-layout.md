@@ -68,7 +68,7 @@ Specs that omit `## Execution` remain backward-compatible and resolve to `execut
 ## CLI commands and flags
 
 - `init "<analysis-path>" [--light]` (or `--analysis "<analysis-path>"`) scaffolds the feature folder, specs, `state.json`, and `tracker.md` (`--light` creates a flat single-item folder `<= 4` files / `<= 4 KB` for small 1-3 file fixes).
-- `list [--level all|feature|phase|spec] [--format markdown|json] [--compact]` lists real IDs (defaults to `--level all`; `--compact` emits minified JSON with `id`, `status`, `path`).
+- `list [--level all|feature|phase|spec] [--format markdown|json] [--compact]` lists real IDs. Compact JSON includes schema version `v` and the selected collections (`features`, `phases`, `specs`). Each entry contains `id`, `status`, and `path`.
 - `validate --target "<id>" [--compact]` writes a dated rubric report under `validations/` (`--compact` emits minified `{ok, min, recs, report[, low]}`).
 - `implement --target "<id>" [--category FRONTEND|BACKEND|DEVOPS|K8S|SCRIPTS|CICD|QA|GENERAL] [--out "<dir>"]` writes a single reference-only handoff.
 - `sync-state` rescans `.specs/` after manual edits (other commands auto-sync before acting).
@@ -89,6 +89,8 @@ Specs that omit `## Execution` remain backward-compatible and resolve to `execut
 ## Verification and completion
 
 Use `verify --target <item-id> [--target <other-item>] [--cwd <dir>] -- <program> [args...]` for a real check against a clean committed worktree. The CLI executes argv directly. Review commands before use. Avoid secrets in arguments and logs. Output files, digests, exit status, Git revision and covered spec fingerprints stay in the feature's `evidence/` directory. A failing command, a detected empty suite, changed inputs or missing logs cannot satisfy verification. Check the relevance of each passing command independently.
+
+For multi-item features, prefer single-branch batch execution: stack phase or wave commits on one integration branch, run batch `verify --target <id1> --target <id2> -- <cmd>` (or once per candidate commit), and run one single-pass review before `gate --stage pre-pr` instead of per-slice PRs and repeated review loops.
 
 `track --target <id> --status done` updates progress. Manual `--verified-by` entries remain historical. `resume --feature <feature-id>` lists missing or stale checks. Reopening work or editing a spec invalidates its proof and that of dependent items. A new Git HEAD requires rechecking the candidate.
 

@@ -22,3 +22,8 @@ Pass `--repo-root "<target-repo>"` before the subcommand when outside the repo. 
 4. Inspect `verify_commands` and supply project checks for `unresolved_tests`. Test real behavior, including failures. Reject vacuous assertions. Treat `preflight_commands` as diagnostics. On the clean committed candidate, run `verify --target <item-id> [--timeout 600] -- <program> [args...]` for each check. Use `--cwd <dir>` before `--` for a nested project. Inspect results before `track --target <item-id> --status done`. Use `resume --feature <feature-id>` after changes.
 5. Obtain independent six-lens review, resolve requests and record `review --target <feature-id> --verdict approve --reviewer <id>`. Pass `gate --feature <feature-id> --stage pre-pr --compact` before `complete --feature <feature-id>`.
 6. Record the actual CI outcome with `ci --feature <feature-id> --from-gh` (or `--status <status> --ref <run>`). Use `--trusted-signers` or `--live-ci` on done gates and `publish` when verified proof is required. Pass `gate --feature <feature-id> --stage done --compact`. Only publish when asked, after checking `publish --feature <feature-id> --preview`.
+
+## Batch execution
+
+- Stack phase or wave commits on one integration branch instead of opening per-slice PRs.
+- Run batch `verify --target <id1> --target <id2> -- <cmd>` (or once per candidate commit), then run one single-pass review before `gate --stage pre-pr --compact` instead of repeated per-slice review loops.

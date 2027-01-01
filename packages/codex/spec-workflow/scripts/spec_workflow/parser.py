@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from .io_lock import (
-    COMPLETION_SECTIONS,
     DEFAULT_CONSTRAINTS,
     EXECUTION_MODES,
     IMPLEMENT_CATEGORY_VALUES,
@@ -1154,14 +1153,6 @@ def detect_implementation_category(target_text: str, file_paths: list[str], affe
     if not ordered:
         return "GENERAL", [("GENERAL", 1)]
     return ordered[0][0], ordered
-
-
-def parse_completion_document(text: str) -> dict[str, str]:
-    found = {normalize_heading_key(section["title"]): section["content"].strip() for section in parse_markdown_sections(text)}
-    parsed: dict[str, str] = {}
-    for heading, key in COMPLETION_SECTIONS:
-        parsed[key] = found.get(normalize_heading_key(heading), "- No entry recorded.")
-    return parsed
 
 
 def _is_glob_pattern(path: str) -> bool:

@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from .graph import compute_spec_hash, git_head_sha
+from .git_hygiene import git_head_sha, working_tree_violations
+from .graph import compute_spec_hash
 from .io_lock import ensure_safe_path, locked_specs, now_iso, relative_display, write_json
 from .state import open_feature, save_feature, work_items
 
@@ -119,8 +121,6 @@ _GO_NO_TESTS_SUMMARY = re.compile(rb"^\s*ok\s+\S+\s+[^\r\n]*\[no tests to run\]\
 
 
 def _clean_head(root: Path) -> str | None:
-    from .gates import working_tree_violations
-
     head = git_head_sha(root)
     if not head or working_tree_violations(root):
         return None
@@ -151,12 +151,22 @@ def command_verify(
     cwd: str = ".",
     *,
     timeout: int = DEFAULT_VERIFY_TIMEOUT,
+    from_lane: bool = False,
+    lane_resolver: Callable[[Path, str], tuple[str, list[str]]] | None = None,
 ) -> dict[str, Any]:
-    if not argv or not targets:
+    if from_lane:
+        if argv:
+            raise SystemExit("--from-lane cannot be combined with an explicit command after --.")
+        if len(targets) != 1:
+            raise SystemExit("--from-lane requires exactly one --target.")
+        if cwd != ".":
+            raise SystemExit("--from-lane cannot be combined with --cwd.")
+        if lane_resolver is None:
+            raise SystemExit("--from-lane requires a lane verification resolver.")
+    elif not argv or not targets:
         raise SystemExit("Supply at least one work item and a command after --.")
     if timeout <= 0:
         raise SystemExit("Verification timeout must be a positive number of seconds.")
-    directory = ensure_safe_path(root, root / cwd, "verification directory")
     with locked_specs(root):
         folder, state = open_feature(root, targets[0])
         hashes = fingerprints(root, folder, state)
@@ -166,15 +176,28 @@ def command_verify(
         head = _clean_head(root)
         if not head:
             raise SystemExit("Verification needs a clean Git worktree with a committed HEAD.")
+        if from_lane and lane_resolver is not None:
+            cwd, argv = lane_resolver(root, targets[0])
+            folder, state = open_feature(root, targets[0])
+            current = fingerprints(root, folder, state)
+            if any(current.get(t) != digest for t, digest in before.items()) or head != _clean_head(root):
+                raise SystemExit("Inputs changed during lane verification command resolution.")
+        if not argv:
+            raise SystemExit("Supply at least one work item and a command after --.")
+        directory = ensure_safe_path(root, root / cwd, "verification directory")
         logs = ensure_safe_path(folder, folder / "evidence", "verification directory")
         logs.mkdir(exist_ok=True)
         log = Path(tempfile.mkdtemp(dir=logs))
     # Never hold the specs lock over a user command or execute text from a spec.
     started = now_iso()
     timed_out = False
+    run_env = os.environ.copy()
+    run_env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
     with (log / "stdout").open("xb") as out, (log / "stderr").open("xb") as err:
         try:
-            code = subprocess.run(argv, cwd=directory, stdout=out, stderr=err, check=False, timeout=timeout).returncode
+            code = subprocess.run(
+                argv, cwd=directory, env=run_env, stdout=out, stderr=err, check=False, timeout=timeout
+            ).returncode
         except subprocess.TimeoutExpired:
             err.write(f"command timed out after {timeout}s\n".encode())
             code = 124

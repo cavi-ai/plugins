@@ -169,21 +169,6 @@ def destination_with_scope_root(
     return base / _validate_relpath(adapter["user"]), override or home
 
 
-def destination_root(
-    host: str,
-    scope: str,
-    *,
-    home: Path,
-    project: Path,
-    state_dir: Path | None,
-    config_home: Path | None,
-) -> Path:
-    target, _ = destination_with_scope_root(
-        host, scope, home=home, project=project, state_dir=state_dir, config_home=config_home
-    )
-    return target
-
-
 def build_plan(
     source: Path,
     host: str,

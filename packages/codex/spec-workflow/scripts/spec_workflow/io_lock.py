@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 from datetime import date, datetime
@@ -180,6 +181,31 @@ def ensure_safe_path(root: Path, path: Path, label: str = "path") -> Path:
     if not resolved.is_relative_to(base):
         raise SystemExit(f"{label} escapes {base}: {resolved}")
     return resolved
+
+
+def ensure_no_symlink_components(target: Path, label: str = "path") -> Path:
+    raw = target.expanduser()
+    if not raw.is_absolute():
+        raw = Path(os.path.abspath(os.fspath(Path.cwd()))) / raw
+    prefix = Path(raw.anchor)
+    for part in raw.parts[1:]:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            raise SystemExit(f"{label} must not contain '..' segment: {target}")
+        prefix = prefix / part
+        if prefix.is_symlink():
+            if sys.platform == "darwin" and prefix.parent == Path("/") and prefix.name in ("var", "tmp", "etc"):
+                link_target = Path("/private") / prefix.name
+                if (
+                    prefix.parent / prefix.readlink() == link_target
+                    and not link_target.parent.is_symlink()
+                    and not link_target.is_symlink()
+                ):
+                    prefix = link_target
+                    continue
+            raise SystemExit(f"{label} contains symlink component: {prefix}")
+    return prefix.resolve()
 
 
 def normalize_heading_key(text: str) -> str:

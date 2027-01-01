@@ -5,15 +5,30 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 from bisect import bisect_left
 from pathlib import Path
 from typing import Any
 
 from . import io_lock as _io_lock
-from . import graph as _graph
 from .ci_checks import fetch_github_ci
+from .deps import blocked_reasons, resolve_execution_dependencies
 from .evidence import signed_by, signing_payload, verification_status
+from .git_hygiene import (
+    EXEMPT_UNTRACKED_GIT_PREFIXES,
+    FORBIDDEN_GIT_PREFIXES,
+    _canonicalize_git_rel_path,
+    _is_exempt_untracked_git_path,
+    _is_forbidden_git_path,
+    git_head_sha,
+    is_git_repo,
+    is_local_state_path,
+    resolve_git_base_ref,
+    split_nul_paths,
+    working_tree_violations,
+)
+from .graph import FALLBACK_PRUNE_DIRS, GraphAdapter, compute_spec_hash
 from .io_lock import (
     LIGHT_REQUIRED_SECTIONS,
     REQUIRED_SECTIONS,
@@ -45,37 +60,12 @@ from .state import (
     is_work_item,
     open_feature,
     phase_is_effectively_done,
+    register_gate_evaluator,
     resolve_target,
     save_feature,
     target_slug,
     target_title,
     work_items,
-)
-from .graph import (
-    FALLBACK_PRUNE_DIRS,
-    _resolve_git_base_ref,
-    compute_spec_hash,
-    git_head_sha,
-    is_local_state_path,
-)
-from .lanes import blocked_reasons, resolve_execution_dependencies
-
-FORBIDDEN_GIT_PREFIXES = (
-    ".specs/",
-    ".repo-audit/",
-    ".tmp/",
-    ".quarantine/",
-    ".code-review-graph/",
-    ".worktrees/",
-)
-
-EXEMPT_UNTRACKED_GIT_PREFIXES = (
-    ".specs/",
-    ".repo-audit/",
-    ".tmp/",
-    ".quarantine/",
-    ".code-review-graph/",
-    ".worktrees/",
 )
 
 
@@ -501,7 +491,7 @@ def command_ci(
             }
             if not note:
                 note = live["reason"]
-        elif status == "passed" and _graph.is_git_repo(repo_root) and working_tree_violations(repo_root):
+        elif status == "passed" and is_git_repo(repo_root) and working_tree_violations(repo_root):
             raise SystemExit("Cannot record passed CI on a dirty Git worktree.")
         entry: dict[str, Any] = {
             "status": status,
@@ -543,62 +533,8 @@ def _forbidden_test_secret_pattern() -> re.Pattern[str]:
     )
 
 
-def _canonicalize_git_rel_path(rel_path: str) -> str:
-    raw = rel_path.replace("\\", "/")
-    segments = [seg for seg in raw.split("/") if seg and seg != "."]
-    return "/".join(segments)
-
-
-def _is_forbidden_git_path(rel_path: str) -> bool:
-    normalized = _canonicalize_git_rel_path(rel_path)
-    if not normalized:
-        return False
-    if is_local_state_path(normalized):
-        return True
-    for prefix in FORBIDDEN_GIT_PREFIXES:
-        if normalized == prefix.rstrip("/") or normalized.startswith(prefix):
-            return True
-    return False
-
-
-def _is_exempt_untracked_git_path(rel_path: str) -> bool:
-    raw = rel_path.replace("\\", "/")
-    if raw.startswith("/"):
-        return False
-    normalized = _canonicalize_git_rel_path(raw)
-    if not normalized or ".." in normalized.split("/"):
-        return False
-    if is_local_state_path(normalized):
-        return True
-    for prefix in EXEMPT_UNTRACKED_GIT_PREFIXES:
-        if normalized == prefix.rstrip("/") or normalized.startswith(prefix):
-            return True
-    return False
-
-
-def _split_nul_paths(raw: str) -> list[str]:
-    return [part.replace("\\", "/") for part in raw.split("\0") if part != ""]
-
-
-def _parse_porcelain_z(raw: str) -> list[tuple[str, str]]:
-    entries: list[tuple[str, str]] = []
-    tokens = raw.split("\0")
-    i = 0
-    while i < len(tokens):
-        entry = tokens[i]
-        i += 1
-        if len(entry) < 4:
-            continue
-        xy = entry[:2]
-        path = entry[3:]
-        entries.append((xy, path))
-        if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
-            i += 1
-    return entries
-
-
 def _check_git_hygiene(repo_root: Path) -> tuple[bool, list[str]]:
-    if not _graph.is_git_repo(repo_root):
+    if not is_git_repo(repo_root):
         return False, ["git-error:not-a-git-repository"]
     violations: list[str] = []
     try:
@@ -618,7 +554,7 @@ def _check_git_hygiene(repo_root: Path) -> tuple[bool, list[str]]:
         violations.append("git-error:unresolved-head")
 
     try:
-        merge_base = _resolve_git_base_ref(repo_root)
+        merge_base = resolve_git_base_ref(repo_root)
     except (OSError, subprocess.SubprocessError) as exc:
         violations.append(f"git-error:base-ref-failed:{type(exc).__name__}")
         return False, sorted(set(violations))
@@ -654,7 +590,7 @@ def _check_git_hygiene(repo_root: Path) -> tuple[bool, list[str]]:
                 if diff_proc.returncode != 0:
                     violations.append(f"git-error:{err_label}-exit-{diff_proc.returncode}")
                 else:
-                    for rel_path in _split_nul_paths(diff_proc.stdout):
+                    for rel_path in split_nul_paths(diff_proc.stdout):
                         if rel_path and _is_forbidden_git_path(rel_path):
                             violations.append(f"{prefix_label}:{rel_path}")
     else:
@@ -675,41 +611,12 @@ def _check_git_hygiene(repo_root: Path) -> tuple[bool, list[str]]:
             if tracked_proc.returncode != 0:
                 violations.append(f"git-error:ls-files-exit-{tracked_proc.returncode}")
             else:
-                for rel_path in _split_nul_paths(tracked_proc.stdout):
+                for rel_path in split_nul_paths(tracked_proc.stdout):
                     if rel_path and _is_forbidden_git_path(rel_path):
                         violations.append(f"tracked:{rel_path}")
 
     violations.extend(working_tree_violations(repo_root))
     return not violations, sorted(set(violations))
-
-
-def working_tree_violations(repo_root: Path) -> list[str]:
-    violations = []
-    try:
-        proc = subprocess.run(
-            ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        violations.append(f"git-error:status-failed:{type(exc).__name__}")
-        return violations
-    if proc.returncode != 0:
-        violations.append(f"git-error:status-exit-{proc.returncode}")
-        return violations
-
-    for xy, raw_path in _parse_porcelain_z(proc.stdout):
-        normalized = raw_path.replace("\\", "/")
-        if xy != "??":
-            violations.append(f"{xy.strip() or xy}:{normalized}")
-        elif not _is_exempt_untracked_git_path(normalized):
-            violations.append(f"??:{normalized}")
-    return violations
 
 
 _TEST_BASENAME_DOT_RE = re.compile(r"^.+\.(?:test|spec)\.[^.]+$", re.IGNORECASE)
@@ -905,9 +812,9 @@ def _check_test_secret_hygiene(repo_root: Path) -> tuple[bool, list[str]]:
     pattern = _forbidden_test_secret_pattern()
     hits: list[str] = []
     run_fallback_walk = True
-    if _graph.is_git_repo(repo_root):
+    if is_git_repo(repo_root):
         try:
-            merge_base = _resolve_git_base_ref(repo_root)
+            merge_base = resolve_git_base_ref(repo_root)
         except (OSError, subprocess.SubprocessError) as exc:
             hits.append(f"tests/ (git-diff-error:{type(exc).__name__})")
             return False, dedupe_preserve_order(hits)
@@ -1056,10 +963,10 @@ def _walk_py_files_for_codeql(repo_root: Path) -> list[str]:
 
 
 def _check_codeql_hygiene(repo_root: Path) -> tuple[bool, list[str]]:
-    if not _graph.is_git_repo(repo_root):
+    if not is_git_repo(repo_root):
         return True, []
     try:
-        merge_base = _resolve_git_base_ref(repo_root)
+        merge_base = resolve_git_base_ref(repo_root)
     except (OSError, subprocess.SubprocessError) as exc:
         return False, [f"codeql (git-diff-error:{type(exc).__name__})"]
     diff_options = [
@@ -1432,4 +1339,146 @@ def evaluate_gate(repo_root: Path, feature_dir: Path, state: dict, stage: str,
         "passed": len(blockers) == 0,
         "checks": checks,
         "blockers": blockers,
+    }
+
+
+register_gate_evaluator(evaluate_gate)
+
+
+def command_doctor(repo_root: Path) -> dict[str, Any]:
+    """Run strictly read-only repository, containment, graph, and tooling diagnostics."""
+    checks: list[dict[str, Any]] = []
+
+    in_git = is_git_repo(repo_root)
+    head_sha = git_head_sha(repo_root) if in_git else None
+    violations = working_tree_violations(repo_root) if in_git else []
+    if not in_git:
+        git_status, git_ok, git_detail = "degraded", False, "Not inside a Git worktree."
+    elif not head_sha:
+        git_status, git_ok, git_detail = "degraded", False, "Git HEAD is unresolved (no committed HEAD)."
+    elif violations:
+        git_status = "degraded"
+        git_ok = False
+        git_detail = f"Working tree is dirty ({len(violations)} violation(s)): {', '.join(violations[:5])}"
+    else:
+        git_status, git_ok, git_detail = "ok", True, f"Clean Git worktree at HEAD {head_sha[:12]}."
+    checks.append({
+        "name": "git",
+        "status": git_status,
+        "ok": git_ok,
+        "detail": git_detail,
+        "head_sha": head_sha,
+        "violations": violations,
+    })
+
+    specs_dir = repo_root / ".specs"
+    symlinks: list[str] = []
+    if specs_dir.is_symlink():
+        specs_status, specs_ok, specs_detail = "degraded", False, ".specs is a symbolic link."
+    elif not specs_dir.exists():
+        specs_status, specs_ok, specs_detail = "absent", True, ".specs directory is absent."
+    elif not specs_dir.is_dir():
+        specs_status, specs_ok, specs_detail = "degraded", False, ".specs exists but is not a directory."
+    else:
+        try:
+            ensure_safe_path(repo_root, specs_dir, ".specs")
+        except SystemExit as exc:
+            specs_status, specs_ok, specs_detail = "degraded", False, str(exc)
+        else:
+            walk_errors: list[OSError] = []
+            for dirpath, dirnames, filenames in os.walk(specs_dir, onerror=walk_errors.append, followlinks=False):
+                kept: list[str] = []
+                for dirname in sorted(dirnames):
+                    cand = Path(dirpath) / dirname
+                    if cand.is_symlink():
+                        symlinks.append(cand.relative_to(repo_root).as_posix())
+                    else:
+                        kept.append(dirname)
+                dirnames[:] = kept
+                for filename in sorted(filenames):
+                    cand = Path(dirpath) / filename
+                    if cand.is_symlink():
+                        symlinks.append(cand.relative_to(repo_root).as_posix())
+            if walk_errors:
+                specs_status = "degraded"
+                specs_ok = False
+                specs_detail = f"Unable to inspect .specs/: {walk_errors[0]}"
+            elif symlinks:
+                specs_status = "degraded"
+                specs_ok = False
+                specs_detail = f"Symlink(s) inside .specs/: {', '.join(symlinks[:5])}"
+            else:
+                specs_status = "ok"
+                specs_ok = True
+                specs_detail = ".specs/ containment verified (no symlinks)."
+    specs_check: dict[str, Any] = {
+        "name": "specs_containment",
+        "status": specs_status,
+        "ok": specs_ok,
+        "detail": specs_detail,
+    }
+    if symlinks:
+        specs_check["symlinks"] = symlinks
+    checks.append(specs_check)
+
+    graph_db_path: str | None = None
+    graph_stale: bool | None = None
+    graph_head: str | None = None
+    try:
+        insights = GraphAdapter(repo_root, use_graph=True).load()
+    except SystemExit as exc:
+        graph_status, graph_ok, graph_detail = "degraded", False, str(exc)
+    else:
+        graph_db_path = insights.get("db_path")
+        graph_stale = insights.get("stale")
+        graph_head = insights.get("graph_head_sha")
+        if insights.get("error"):
+            graph_status, graph_ok, graph_detail = "degraded", False, f"Graph DB error: {insights['error']}"
+        elif not insights.get("available"):
+            local_db = repo_root / ".code-review-graph" / "graph.db"
+            if local_db.exists():
+                graph_status, graph_ok, graph_detail = "degraded", False, ".code-review-graph/graph.db is not a regular file."
+            else:
+                graph_status, graph_ok, graph_detail = "absent", True, "No .code-review-graph/graph.db found."
+        elif graph_stale is True:
+            g_sha = (graph_head or "unknown")[:12]
+            r_sha = (insights.get("repo_head_sha") or "unknown")[:12]
+            graph_status = "degraded"
+            graph_ok = False
+            graph_detail = f"Graph DB at {graph_db_path} is stale (graph={g_sha}, head={r_sha}). Refresh the index."
+        elif graph_stale is None:
+            graph_status = "degraded"
+            graph_ok = False
+            graph_detail = f"Graph DB at {graph_db_path} has unverified freshness (missing HEAD metadata)."
+        else:
+            graph_status = "ok"
+            graph_ok = True
+            graph_detail = f"Graph DB at {graph_db_path} is fresh."
+    checks.append({
+        "name": "graph",
+        "status": graph_status,
+        "ok": graph_ok,
+        "detail": graph_detail,
+        "db_path": graph_db_path,
+        "stale": graph_stale,
+        "head_sha": graph_head,
+    })
+
+    keygen_path = shutil.which("ssh-keygen")
+    checks.append({
+        "name": "ssh_keygen",
+        "status": "ok" if keygen_path else "absent",
+        "ok": True,
+        "available": bool(keygen_path),
+        "path": keygen_path,
+        "detail": (
+            f"ssh-keygen available at {keygen_path}."
+            if keygen_path
+            else "ssh-keygen not found on PATH (optional; needed only for --trusted-signers)."
+        ),
+    })
+
+    return {
+        "ok": all(check["ok"] for check in checks),
+        "checks": checks,
     }

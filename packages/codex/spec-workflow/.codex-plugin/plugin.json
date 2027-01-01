@@ -1,6 +1,6 @@
 {
   "name": "spec-workflow",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Create repo-local feature specs from an analysis document, plan parallel execution lanes, enforce quality gates, publish a completion note, and write a reference-only implementation handoff.",
   "author": {
     "name": "Sasan Sotoodehfar",

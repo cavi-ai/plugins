@@ -14,5 +14,9 @@
   "repo-audit": {
     "tag": "v0.7.0",
     "commit": "0202c66ab677a072e6e2f06ffcd9c669c6035a30"
+  },
+  "spec-workflow": {
+    "tag": "v0.8.0",
+    "commit": "d0dfbdc84c4c55367b08d95c833fbc2eb831d1d5"
   }
 }
