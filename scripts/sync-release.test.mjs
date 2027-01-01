@@ -122,6 +122,9 @@ test("syncs revision-pinned Agent Sessions into a released package", async () =>
 test("refreshes an unreleased source revision without changing release pins", async () => {
   const root = await catalogCopy();
   const source = path.join(repositoryRoot, "packages/codex/repo-audit");
+  const releasesData = await readJson(root, "releases.json");
+  delete releasesData["repo-audit"];
+  await writeFile(path.join(root, "releases.json"), `${JSON.stringify(releasesData, null, 2)}\n`);
   const releases = await readFile(path.join(root, "releases.json"), "utf8");
   await assert.rejects(syncRelease({ root, name: "mlx-agent", commit, revisionOnly: true }), /no release pin/);
   await assert.rejects(syncRelease({ root, name: "repo-audit", source, tag, commit, revisionOnly: true }), /either --tag or --revision-only/);

@@ -8,7 +8,7 @@
       "repository": "cavi-ai/mlx-agent",
       "package": "providers/agentskills",
       "install": {
-        "command": "git clone --branch v0.17.0 --depth 1 https://github.com/cavi-ai/mlx-agent.git && python3 mlx-agent/scripts/mlx-agent install openclaw --scope user --dry-run --json"
+        "command": "git clone --branch v0.17.0 --depth 1 https://github.com/cavi-ai/mlx-agent.git && test \"$(git -C mlx-agent rev-parse HEAD)\" = 26e35745620679c60ae70b017213717f63e03252 && python3 mlx-agent/scripts/mlx-agent install openclaw --scope user --dry-run --json"
       }
     },
     {

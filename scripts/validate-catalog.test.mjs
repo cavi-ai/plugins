@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -112,11 +113,40 @@ const entry = (name, host) => ({
 
 test("pins discovery installs and the Claude source to the released tag and commit", () => {
   const release = { tag: "v1.2.3", commit: "b".repeat(40) };
-  assert.equal(discoveryInstallCommand("agy", "mlx-agent", release), "git clone --branch v1.2.3 --depth 1 https://github.com/cavi-ai/mlx-agent.git && agy plugin install ./mlx-agent/providers/agy");
-  assert.equal(discoveryInstallCommand("opencode", "obsidian-agent", release), "git clone --branch v1.2.3 --depth 1 https://github.com/cavi-ai/obsidian-agent.git && node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run");
+  assert.equal(discoveryInstallCommand("agy", "mlx-agent", release), `git clone --branch v1.2.3 --depth 1 https://github.com/cavi-ai/mlx-agent.git && test "$(git -C mlx-agent rev-parse HEAD)" = ${release.commit} && agy plugin install ./mlx-agent/providers/agy`);
+  assert.equal(discoveryInstallCommand("opencode", "obsidian-agent", release), `git clone --branch v1.2.3 --depth 1 https://github.com/cavi-ai/obsidian-agent.git && test "$(git -C obsidian-agent rev-parse HEAD)" = ${release.commit} && node obsidian-agent/scripts/install.mjs --host opencode --scope user --dry-run`);
   assert.equal(discoveryInstallCommand("hermes", "mlx-agent", undefined), "git clone https://github.com/cavi-ai/mlx-agent.git && python3 mlx-agent/scripts/mlx-agent install hermes --scope user --dry-run --json");
   assert.deepEqual(claudeSource("mlx-agent", release), { source: "github", repo: "cavi-ai/mlx-agent", ref: "v1.2.3", sha: "b".repeat(40) });
   assert.deepEqual(claudeSource("loop-killer", undefined), { source: "github", repo: "cavi-ai/loop-killer" });
+});
+
+test("stops discovery installation when the released tag moves", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "plugins-discovery-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = path.join(root, "repo-audit");
+  const matching = path.join(root, "matching");
+  const moved = path.join(root, "moved");
+  await Promise.all([source, matching, moved].map((directory) => mkdir(directory)));
+
+  const git = (...args) => execFileSync("git", args, { cwd: source, encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "--object-format=sha1");
+  git("-c", "user.name=Catalog", "-c", "user.email=catalog@example.com", "commit", "--allow-empty", "--no-gpg-sign", "-m", "Release");
+  const release = { tag: "v1.2.3", commit: git("rev-parse", "HEAD") };
+  git("tag", "--no-sign", release.tag);
+  const command = discoveryInstallCommand("agy", "repo-audit", release)
+    .replace("https://github.com/cavi-ai/repo-audit.git", 'file://"$PWD/../repo-audit"')
+    .replace("agy plugin install ./repo-audit", "git -C repo-audit rev-parse HEAD");
+
+  const accepted = spawnSync(command, { cwd: matching, encoding: "utf8", shell: "sh" });
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(accepted.stdout.trim(), release.commit);
+
+  git("-c", "user.name=Catalog", "-c", "user.email=catalog@example.com", "commit", "--allow-empty", "--no-gpg-sign", "-m", "New commit");
+  git("tag", "--no-sign", "-f", release.tag);
+  const rejected = spawnSync(command, { cwd: moved, encoding: "utf8", shell: "sh" });
+  assert.equal(git("-C", path.join(moved, "repo-audit"), "rev-parse", "HEAD"), git("rev-parse", "HEAD"));
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.equal(rejected.stdout, "");
 });
 
 test("rejects host projections and packages that drift from the release pin", async () => {

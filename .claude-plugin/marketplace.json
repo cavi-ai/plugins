@@ -61,7 +61,8 @@
       "source": {
         "source": "github",
         "repo": "cavi-ai/repo-audit",
-        "sha": "79b0a93b03237162c55436450b28eb6de4e0a27e"
+        "ref": "v0.7.0",
+        "sha": "0202c66ab677a072e6e2f06ffcd9c669c6035a30"
       },
       "description": "Graph-first project audit with a 1-10 score, evidence, and a roadmap to 10/10."
     },
